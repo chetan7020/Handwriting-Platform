@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Historical synthetic prototype geometry; M3 must generate printable A4 and add robust alignment/version markers.",
+  "alphabet": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?;:'\"-()&@/",
+  "characterCount": 76,
+  "maxVariantsPerCharacter": 2,
+  "sheet": {
+    "units": "px",
+    "width": 2000,
+    "height": 1910,
+    "header": 100,
+    "footer": 50,
+    "columns": 10,
+    "rows": 8,
+    "cellWidth": 200,
+    "cellHeight": 220
+  },
+  "cell": {
+    "labelY": 30,
+    "baselineY": 175,
+    "extractX": 14,
+    "extractY": 44,
+    "extractWidth": 172,
+    "extractHeight": 160,
+    "emNormalization": 140
+  },
+  "drawingPad": {
+    "width": 600,
+    "height": 400,
+    "baselineY": 300,
+    "emNormalization": 240
+  },
+  "extraction": {
+    "defaultDarkInkThreshold": 165,
+    "experimentalThresholdMin": 80,
+    "experimentalThresholdMax": 210,
+    "minimumImageWidth": 600,
+    "minimumImageHeight": 500
+  },
+  "notes": [
+    "Pixel geometry is not itself a physical A4 template.",
+    "Only straight-on full-sheet captures were exercised in the prototype.",
+    "Synthetic filled sheets should use a licensed demo font and are not real handwriting."
+  ]
+}

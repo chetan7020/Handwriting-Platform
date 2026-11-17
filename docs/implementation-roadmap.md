@@ -32,3 +32,15 @@ Done when owner approves hosting costs/access, private deployment is validated, 
 
 ## Task execution policy
 Work in dependency order, prefer PRs, include requirements/tests/risks in PR description. Escalate spending, credentials, public access or significant product changes. Do not claim work is deployed or tests passed without evidence.
+
+## Authoritative local milestone contracts
+
+- [M0 bootstrap](milestones/M0-bootstrap.md)
+- [M1 renderer](milestones/M1-renderer.md)
+- [M2 layout and variation](milestones/M2-layout-and-variation.md)
+- [M3 capture to font](milestones/M3-capture-to-font.md)
+- [M4 backend and jobs](milestones/M4-backend-and-jobs.md)
+- [M5 web workflow](milestones/M5-web-workflow.md)
+- [M6 private release](milestones/M6-private-release.md)
+
+Before choosing the next milestone, inspect local/unpushed progress from the already running Codex session and read [the handoff](codex-handoff.md). Do not restart completed work or count the historical Inkwell experiment as repository implementation.

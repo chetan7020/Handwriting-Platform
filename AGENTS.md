@@ -29,3 +29,8 @@ Stop for owner approval before spending money, creating public resources, exposi
 
 ## Self-contained milestone contracts and API fallback
 Before implementing a milestone, read `docs/milestones/M0-bootstrap.md` for M0 (and corresponding local contract for later milestones). Local repository contracts are authoritative; GitHub issues only mirror tracking. If Issues API returns 403/404, proceed without asking the owner for issue text. If PR API fails, complete the work on a feature branch, preserve commits and report the blocker. Never claim unexecuted tests passed.
+
+## November 2026 product/session handoff
+Before continuing an existing task, read `docs/codex-handoff.md` and `docs/prototype-session-record.md`. Preserve uncommitted or unpushed work from the current Codex session; inspect its branch and tests before choosing the next incomplete milestone. The standalone Inkwell experiment is historical evidence, not implementation already present in this repository. Its raster letter styles do not satisfy FONT-004 or the production shaping requirement.
+
+Use the self-contained M1–M6 contracts under `docs/milestones/` when reaching those phases. Use `fixtures/demo/` for synthetic test inputs; preserve font licenses and never commit real handwriting or personal document data. Update `docs/requirements-traceability.md` with actual repository test evidence.

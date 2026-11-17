@@ -40,3 +40,13 @@ Payments, subscriptions, mobile native app, advanced DOCX import, handwriting OC
 
 ## Open technical risks
 Handwriting realism with single glyph per character; glyph segmentation and baseline metrics; licensing of demo fonts; cross-platform native dependencies; preserving selectable/searchable text alongside custom glyph variation. Resolve with experiments rather than assumptions.
+
+## Session handoff and interaction detail
+
+Read [Codex handoff](codex-handoff.md), [UX/style contract](ux-and-style-contract.md), [API contract](api-contract.md), and [prototype evidence](prototype-session-record.md). Synthetic inputs are in [fixtures/demo](../fixtures/demo/README.md).
+
+The required reusable style is intended to become a validated TTF/OTF-backed profile. Direct letter drawing, alternate samples, profile coverage/correction and style backup are useful interaction patterns. A raster-only sample style can demonstrate the flow but must be labeled and cannot complete FONT-004.
+
+MVP priority remains A4, Latin supported set, UTF-8 text and reliable multi-page output. Letter/dotted paper, .md-as-plain-text, export history and additional UI refinements are extensions after core acceptance. Ligatures/contextual alternates/kerning must be preserved when supported; do not advertise controls the selected font cannot implement. Unsupported scripts require visible feedback, not silent loss.
+
+Quality acceptance is separate from feature implementation. A historical preview/download is not a current golden-image, print-quality, security or deployment pass.
