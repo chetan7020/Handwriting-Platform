@@ -25,3 +25,9 @@ Treat scans, fonts, text uploads and render configurations as untrusted. Bound f
 
 ## Deployment
 First prove the pipeline locally/cloud CI; then use private access-controlled hosting. No public URL or paid infrastructure until explicitly approved.
+
+## Prototype boundary and contracts
+
+The independent Inkwell experiment used browser-local PNG glyph styles and a pdf-lib/fontkit backend on a Node-compatible Workers runtime. It was never deployed and is not the production Node API/native pipeline. Preserve the agreed direction unless the measured M1 decision requires an explicitly documented change.
+
+See [ADR 0001](decisions/0001-rendering-and-prototype-boundary.md), [API contract](api-contract.md) and [style contract](ux-and-style-contract.md). Production previews should derive from final renderer output; browser canvas/font metrics alone are not a correctness guarantee. Every artifact must carry source revisions/hashes and belong to its authorized owner.

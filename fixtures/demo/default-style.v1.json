@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "units": {
+    "length": "pt",
+    "lineHeight": "multiplier",
+    "variation": "fraction",
+    "slant": "degrees"
+  },
+  "settings": {
+    "fontSize": 20,
+    "lineHeight": 1.75,
+    "letterSpacing": 0,
+    "wordSpacing": 1,
+    "margin": 60,
+    "variation": 0.35,
+    "slant": 0,
+    "seed": 42,
+    "ink": "#243c61",
+    "paper": "#fffdf7",
+    "pattern": "ruled",
+    "pageSize": "A4",
+    "pageNumbers": true,
+    "marginLine": false
+  }
+}

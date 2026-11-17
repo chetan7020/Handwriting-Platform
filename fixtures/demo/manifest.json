@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "provenance": "Synthetic, non-personal inputs reconstructed from the Inkwell prototype conversation; no user handwriting, fonts, PDFs or credentials.",
+  "fixtures": [
+    {
+      "id": "demo-note",
+      "path": "sample-note.txt",
+      "kind": "utf-8-text",
+      "title": "The art of noticing",
+      "purpose": "Seeded editor and renderer happy path; prototype produced three A4 pages with its own font/metrics. Production pagination must be measured, not assumed."
+    },
+    {
+      "id": "default-style",
+      "path": "default-style.v1.json",
+      "kind": "style-input",
+      "purpose": "Shared physical-unit defaults and deterministic seed 42."
+    },
+    {
+      "id": "capture-template",
+      "path": "capture-template.v1.json",
+      "kind": "template-metadata",
+      "purpose": "76-character synthetic sheet/extraction fixture definition; not a validated production template."
+    },
+    {
+      "id": "layout-cases",
+      "path": "layout-cases.v1.json",
+      "kind": "layout-test-inputs",
+      "purpose": "Starter cases for red/green renderer and upload tests; no execution status implied."
+    }
+  ],
+  "fontAssets": {
+    "included": false,
+    "requirement": "Bundle a legally usable TTF during M1 with source, license and hash. Prototype used Caveat, Kalam and Patrick Hand Latin WOFFs; obtain rather than invent a font asset."
+  },
+  "goldenImages": {
+    "included": false,
+    "requirement": "Generate from versioned renderer and seek actual human approval; no approved golden or printed sample exists at handoff."
+  }
+}
