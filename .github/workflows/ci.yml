@@ -33,5 +33,5 @@ jobs:
           worker_pid=$!
           trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
           npm run test:infra
-      - if: always()
+      - if: ${{ always() && hashFiles('.env') != '' }}
         run: docker compose down

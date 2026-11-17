@@ -7,6 +7,7 @@ This is a reconstruction of observed work in the ChatGPT prototype session on 17
 A cream/ivory writing workspace with a dark green Inkwell identity: navigation for Studio, My handwriting and Recent exports; note editor; central paginated preview; handwriting and paper inspectors. The note title supplied the PDF filename. Drafts, saved styles and the last eight export snapshots used IndexedDB.
 
 Starter styles:
+
 - Sunday notes: Caveat.
 - Everyday ink: Kalam.
 - The journal: Patrick Hand.

@@ -4,12 +4,18 @@
     {
       "id": "paragraphs",
       "text": "First paragraph.\n\nSecond paragraph.\nLine within the same paragraph.",
-      "assertions": ["preserve paragraph order", "honor explicit newline/blank line policy"]
+      "assertions": [
+        "preserve paragraph order",
+        "honor explicit newline/blank line policy"
+      ]
     },
     {
       "id": "punctuation",
       "text": "Hello, world! Is this yours? Yes; it's mine: \"a note\" (with 0123456789) & more.",
-      "assertions": ["no silent character drops", "supported glyphs map correctly"]
+      "assertions": [
+        "no silent character drops",
+        "supported glyphs map correctly"
+      ]
     },
     {
       "id": "unsupported-codepoint",

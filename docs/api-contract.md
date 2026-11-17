@@ -24,6 +24,7 @@ Suggested namespaces: /v1/documents, /v1/profiles, /v1/assets, /v1/jobs and /v1/
 Reference document revision, profile/font asset hash, style schema version, effective style settings, seed, feature flags and renderer version. Resolve authorization and source assets before launching an isolated subprocess. Never accept an arbitrary user-controlled local path or executable. Return a job/artifact ID, not an internal filesystem path.
 
 The renderer CLI should accept a canonical input JSON and a controlled font path and produce:
+
 - PDF.
 - Canonical diagnostics: page dimensions, content boxes, glyph/cluster IDs and positions, advances, font/profile/renderer identity, seed and warnings.
 - Renderer-derived preview pages or a reproducible rasterization step.

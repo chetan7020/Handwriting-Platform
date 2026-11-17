@@ -44,6 +44,7 @@ See docs/decisions/0001-rendering-and-prototype-boundary.md. Prefer a small loca
 A separate Inkwell experiment used React/Vinext, Node-compatible Worker server routes, pdf-lib and fontkit. It showed a seeded note, three demo handwriting fonts, canvas previews, letter capture and template extraction, local reusable raster styles, settings, and PDF export.
 
 Observed earlier in this conversation:
+
 - A filled synthetic template extracted all 76 supported characters.
 - The style was saved, selected and used with green ink.
 - The browser downloaded a 190,158-byte PDF. pdfinfo reported PDF 1.7, three A4 pages (595.276 × 841.89 pt).
