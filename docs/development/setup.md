@@ -117,7 +117,7 @@ compatible upstream release is available.
 | M0-AC-05    | pass                   | This document records versions, setup, commands and limitations |
 | M0-AC-06    | pass                   | `.gitignore` excludes secrets and generated/private artifacts   |
 | M0-AC-07    | pass                   | Red bootstrap and Python tests recorded above before scaffolds  |
-| M0-AC-08    | pending PR attempt     | `issue-1-m0` feature branch; PR attempted after commits         |
+| M0-AC-08    | blocked                | Branch pushed; GitHub GraphQL denied PR creation with Forbidden |
 | M0-AC-09    | pass                   | Local-only Compose bindings; no deployment or paid service      |
 
 ## M0 limitations and next step
