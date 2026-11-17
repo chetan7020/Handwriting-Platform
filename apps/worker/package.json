@@ -1,0 +1,14 @@
+{
+  "name": "@handwriting/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --root ../.. apps/worker",
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "bullmq": "5.65.1"
+  }
+}

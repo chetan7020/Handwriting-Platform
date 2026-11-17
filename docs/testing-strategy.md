@@ -1,6 +1,7 @@
 # Documentation-driven TDD strategy
 
 ## Workflow
+
 1. Choose one requirement ID from docs/product-requirements.md.
 2. Write measurable acceptance criteria and map to test IDs in the feature spec.
 3. Write tests; run them and confirm they fail for the intended reason.
@@ -10,6 +11,7 @@
 7. Review implementation independently before merging.
 
 ## Tools
+
 - Rust: cargo test, proptest, insta snapshots.
 - Python: pytest, Hypothesis, fontTools validation.
 - NestJS/Node: Vitest, Supertest, isolated PostgreSQL/Redis integration tests.
@@ -18,6 +20,7 @@
 - PDF: qpdf --check; pdftoppm or mutool draw; Pillow/OpenCV visual diffs.
 
 ## Critical cases
+
 - RENDER-001: long text, blank lines, page boundaries, margins, page dimensions, no clipping.
 - RENDER-002: punctuation, unsupported glyphs, Unicode shaping and fallback.
 - RENDER-003: identical seed/input gives identical canonical layout; disabled variation yields stable glyph positions; configured bounds never exceeded.
@@ -26,6 +29,7 @@
 - SEC-001: cross-tenant access, malicious uploads, decompression/image bombs, path traversal and signed URL expiration.
 
 ## Gates
+
 Fast: formatting, type checking, unit tests. Full: integration/property tests and PDF structural checks. Release: visual regression, E2E, security review and manually approved printed samples.
 
 Never automatically approve changed golden images. Do not compare raw PDF bytes as a substitute for layout validation. Record actual executed commands/results in each PR.
