@@ -11,3 +11,5 @@ coverage/
 .env.*
 !.env.example
 artifacts/
+
+**/.local/

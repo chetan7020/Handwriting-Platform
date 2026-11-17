@@ -57,4 +57,4 @@ volumes:
 
 secrets:
   proxy_ca:
-    file: ${CODEX_PROXY_CERT:-/etc/ssl/certs/ca-certificates.crt}
+    file: ./infrastructure/minio/.local/proxy-ca.crt

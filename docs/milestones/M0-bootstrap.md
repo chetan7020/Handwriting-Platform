@@ -3,7 +3,6 @@
 This file contains the complete acceptance criteria for GitHub issue #1 ("M0: Bootstrap monorepo, local services and CI"). It is intentionally self-contained: agents MUST NOT depend on GitHub Issues API access to proceed.
 
 ## Scope
-
 - Follow `AGENTS.md`, `docs/architecture.md`, `docs/testing-strategy.md` and `docs/implementation-roadmap.md`.
 - Bootstrap a monorepo with runnable scaffolds for:
   - `apps/web`: React + TypeScript + Vite.
@@ -18,7 +17,6 @@ This file contains the complete acceptance criteria for GitHub issue #1 ("M0: Bo
 - Document supported toolchain versions, installation/setup commands and a plan for the M1 PDF-backend decision spike.
 
 ## Acceptance criteria
-
 - **M0-AC-01**: All five components exist and have runnable smoke tests; tests are executed and results recorded.
 - **M0-AC-02**: Relevant build, lint and type-check commands execute successfully, or any environmental blockers are explicitly reported with reproduction steps.
 - **M0-AC-03**: Docker Compose defines PostgreSQL, Redis and MinIO; start and health checks are attempted where Docker is available. If Docker is unavailable in the cloud environment, mark integration checks **not run** and document why; do not fabricate success.
@@ -30,11 +28,9 @@ This file contains the complete acceptance criteria for GitHub issue #1 ("M0: Bo
 - **M0-AC-09**: No deployment, paid services, public exposure or unnecessary cloud resources are created.
 
 ## Scope boundaries
-
 M0 is infrastructure and scaffold work only. Do **not** claim that handwriting extraction, PDF rendering, font generation or visual-quality checks work yet. Those belong to later milestones.
 
 ## Agent autonomy and API fallback
-
 1. Read local milestone contracts first. GitHub issues are optional mirrors for tracking, not required inputs.
 2. If GitHub Issues API returns 403/404, proceed using this file. Do not ask the owner to paste issue text.
 3. If GitHub PR API fails, finish implementation and tests, retain the feature branch, and provide branch name, commit SHA, test evidence and the blocker.
@@ -42,7 +38,6 @@ M0 is infrastructure and scaffold work only. Do **not** claim that handwriting e
 5. Stop only for real blockers requiring owner authorization: spending, credentials, destructive operations, public deployment, major scope changes.
 
 ## Final report format
-
 - M0-AC-01 through M0-AC-09: pass/fail/not-run with evidence.
 - Files changed, branch/commit and PR URL (if available).
 - Exact commands run and results.

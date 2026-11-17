@@ -40,10 +40,15 @@ MinIO source commit `7aac2a2c5b7c882e68c1ce017d8256be2feea27f` and validates
 the downloaded source archive checksum in `infrastructure/minio/Dockerfile`.
 It creates a local image only; it does not publish it.
 
-In the managed cloud environment, Compose passes the CA file named by
-`CODEX_PROXY_CERT` to the MinIO build as a BuildKit secret. The CA is not
-copied into an image layer. On Linux developer machines with no such variable,
-Compose uses the system CA bundle at `/etc/ssl/certs/ca-certificates.crt`.
+`node scripts/init-local-env.mjs` also prepares an ignored, build-context-local
+CA file at `infrastructure/minio/.local/proxy-ca.crt`. When
+`CODEX_PROXY_CERT` is explicitly set, its contents are copied unchanged into
+that file and mounted as a BuildKit secret. Without that variable the file is
+empty, so the builder uses its normal system trust. No host-absolute certificate
+path is passed to Docker and the CA is never copied into an image layer.
+This also avoids assuming a Linux system-certificate path exists on Windows.
+An unreadable explicitly configured certificate fails setup rather than silently
+weakening TLS verification.
 
 Start development processes in separate terminals after the services report
 healthy:
@@ -126,3 +131,31 @@ M0 does not render a PDF, process a scan, generate a font, authenticate users,
 or prove visual quality. M1 should implement the executable PDF-backend spike
 described in [ADR 0001](../decisions/0001-pdf-backend-spike.md), using an
 appropriately licensed TTF and its stated structural and visual checks.
+
+## Follow-up review of the pushed M0 revision
+
+GitHub Actions run 44158502414 for commit
+`f196942c0509c8b659ea5eba4eeb0be9d86bbbc4` independently passed the Node
+format/lint/type/test/build checks, Rust format/Clippy/tests, and Python
+Ruff/pytest. It failed before MinIO compilation because the Docker build
+rejected the host-absolute CA secret path. CI is therefore **failed**, not an
+unobserved result or a full infrastructure pass.
+
+The review fix places the optional certificate inside the build context via
+`scripts/prepare-build-ca.mjs` and initializes `/data` ownership before running
+MinIO as uid 1000. New setup tests first failed with the intended missing-module
+error, then `node --test tests/*.test.mjs` passed all seven tests (four bootstrap
+and three CA setup cases). A full dependency-based suite and Docker were not
+available in the reviewing workspace; CI must validate the patched revision.
+The separate managed-environment Go redirect restriction remains documented.
+
+PR creation through the connected GitHub interface succeeded: PR #9 tracks M0.
+The GraphQL CLI restriction did not prevent opening that PR. Current main
+handoff/fixtures were incorporated without replacing the scaffold. No code is
+merged or deployment accepted by this review alone.
+
+M0-AC-03 remains pending a healthy MinIO and worker round trip. M0-AC-04 has an
+observed failed CI run plus a pending patched run. M0-AC-08 is resolved by PR #9.
+M1 can proceed independently of object-storage integration. Before M1 layout
+implementation, align the bootstrap style-schema field names/units/defaults
+with the demo fixture contract; neither shape is a proven production format yet.
