@@ -26,3 +26,6 @@ M0: bootstrap/specs; M1: renderer proof of concept with existing font; M2: page 
 
 ## Stop conditions
 Stop for owner approval before spending money, creating public resources, exposing user content, or destructive changes. Routine build/debug/test decisions are delegated.
+
+## Self-contained milestone contracts and API fallback
+Before implementing a milestone, read `docs/milestones/M0-bootstrap.md` for M0 (and corresponding local contract for later milestones). Local repository contracts are authoritative; GitHub issues only mirror tracking. If Issues API returns 403/404, proceed without asking the owner for issue text. If PR API fails, complete the work on a feature branch, preserve commits and report the blocker. Never claim unexecuted tests passed.
