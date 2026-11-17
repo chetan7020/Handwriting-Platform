@@ -13,3 +13,6 @@ Independently check PR against requirements and AGENTS.md. Identify missing test
 1. Visual/printed quality after M1/M2.
 2. Actual handwriting sample results after M3.
 3. Hosting provider, spending, credentials and private access before M6.
+
+## Issue API fallback
+Milestone instructions must be self-contained in repository files. For M0, read `docs/milestones/M0-bootstrap.md` for the complete acceptance criteria. Do not request issue text from the owner if GitHub Issues API returns Forbidden/404. The GitHub issue is a tracking mirror, not a dependency. If PR creation is blocked, preserve changes on a feature branch and report the blocker.
