@@ -15,6 +15,7 @@ it("provides explicit A4 physical units and deterministic defaults", () => {
     letterSpacingPt: 0,
     wordSpacingPt: 0,
     paragraphSpacingPt: 0,
+    stylisticAlternates: false,
     variation: 0,
     seed: 0,
   });
@@ -61,4 +62,16 @@ it("canonicalizes case and validates physical spacing and paper options", () => 
   ]) {
     expect(styleSchema.safeParse({ version: 1, ...patch }).success).toBe(false);
   }
+});
+
+it("accepts only an explicit boolean alternate selection", () => {
+  expect(
+    styleSchema.parse({ version: 1, stylisticAlternates: true }),
+  ).toMatchObject({
+    stylisticAlternates: true,
+  });
+  expect(
+    styleSchema.safeParse({ version: 1, stylisticAlternates: "random" })
+      .success,
+  ).toBe(false);
 });

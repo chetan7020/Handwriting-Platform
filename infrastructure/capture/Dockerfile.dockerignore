@@ -1,0 +1,14 @@
+**
+!services/
+!services/font-generator/
+!services/font-generator/pyproject.toml
+!services/font-generator/src/
+!services/font-generator/src/font_generator/
+!services/font-generator/src/font_generator/*.py
+!engine/
+!engine/renderer/
+!engine/renderer/target/
+!engine/renderer/target/release/
+!engine/renderer/target/release/renderer
+!scripts/
+!scripts/render_preview.py

@@ -17,11 +17,11 @@ def test_health():
     }
 
 
-def test_unsupported_generation_fails():
+def test_incomplete_command_fails():
     result = subprocess.run(
-        [sys.executable, "-m", "font_generator", "generate"],
+        [sys.executable, "-m", "font_generator", "build"],
         capture_output=True,
         text=True,
     )
     assert result.returncode != 0
-    assert "M3" in result.stderr
+    assert "usage:" in result.stderr.lower()
