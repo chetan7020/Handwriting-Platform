@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import note from "../../../fixtures/demo/sample-note.txt?raw";
 import { json, payload, request, saveFile, type Profile } from "./api";
+import { CapturePanel } from "./CapturePanel";
 import "./style.css";
 
 const pageMarker = "\n--- page break ---\n";
@@ -13,7 +14,12 @@ const maxText = 100_000;
 const emptyDraft = { title: initialTitle, text: demo };
 
 type Draft = typeof emptyDraft;
-type RenderJob = { id: string; state: string; pageCount?: number };
+type RenderJob = {
+  id: string;
+  state: string;
+  pageCount?: number;
+  missingGlyphs?: string[];
+};
 
 function restoreDraft() {
   try {
@@ -104,9 +110,11 @@ export function App() {
   const [variation, setVariation] = useState(0.35);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [result, setResult] = useState<{ id: string; pages: number } | null>(
-    null,
-  );
+  const [result, setResult] = useState<{
+    id: string;
+    pages: number;
+    missingGlyphs: string[];
+  } | null>(null);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(100);
   const current = useRef<AbortController | null>(null);
@@ -148,6 +156,7 @@ export function App() {
       }).catch(() => {});
       activeJob.current = null;
     }
+    latest.current = null;
     setResult(null);
     setPage(1);
     setStatus("");
@@ -225,7 +234,11 @@ export function App() {
         if (work.signal.aborted) return;
         if (job.state === "succeeded" && job.pageCount) {
           activeJob.current = null;
-          setResult({ id: job.id, pages: job.pageCount });
+          setResult({
+            id: job.id,
+            pages: job.pageCount,
+            missingGlyphs: job.missingGlyphs ?? [],
+          });
           setStatus(
             `${job.pageCount} ${job.pageCount === 1 ? "page" : "pages"} ready`,
           );
@@ -575,6 +588,19 @@ export function App() {
                 </select>
               </label>
             </div>
+            {result && result.missingGlyphs.length > 0 && (
+              <p className="fallback" role="status">
+                Replaced{" "}
+                {result.missingGlyphs
+                  .slice(0, 12)
+                  .map((character) => JSON.stringify(character))
+                  .join(", ")}
+                {result.missingGlyphs.length > 12
+                  ? " and other unsupported characters"
+                  : ""}{" "}
+                with ?.
+              </p>
+            )}
             <div className="paper-stage">
               <div
                 className={`paper ${result ? "" : "paper-empty"}`}
@@ -598,6 +624,26 @@ export function App() {
             </div>
           </section>
         </div>
+        {token && (
+          <CapturePanel
+            token={token}
+            profiles={profiles}
+            onProfile={(profile) =>
+              setProfiles((items) =>
+                items.some((item) => item.id === profile.id)
+                  ? items.map((item) =>
+                      item.id === profile.id ? profile : item,
+                    )
+                  : [profile, ...items],
+              )
+            }
+            onUse={(profile) => {
+              resetRender();
+              setProfileId(profile.id);
+              editor.current?.focus();
+            }}
+          />
+        )}
       </main>
     </>
   );

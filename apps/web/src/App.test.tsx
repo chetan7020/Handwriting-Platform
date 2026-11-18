@@ -69,3 +69,20 @@ it("opens the latest preview and invalidates it when the document changes", asyn
       .disabled,
   ).toBe(true);
 });
+
+it("offers an authenticated capture template and labelled capture inputs", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json([])),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "test-token".repeat(5) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  expect(
+    await screen.findByRole("button", { name: "Download A4 template" }),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Profile name")).toBeTruthy();
+  expect(screen.getByLabelText("Capture image", { exact: true })).toBeTruthy();
+});

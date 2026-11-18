@@ -117,12 +117,21 @@ function publicJob(job: JobRecord) {
       rendererVersion: job.artifacts.rendererVersion,
       documentRevision: job.artifacts.documentRevision,
       styleSha256: job.artifacts.styleSha256,
+      missingGlyphs: job.artifacts.missingGlyphs ?? [],
     }),
   };
 }
 
 const alphabet =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?;:'\"-()&@/";
+function decodeProfileName(name: string | undefined) {
+  try {
+    return name === undefined ? undefined : decodeURIComponent(name);
+  } catch {
+    throw new BadRequestException({ code: "invalid_input" });
+  }
+}
+
 function publicProfile(profile: ProfileRecord) {
   return {
     id: profile.id,
@@ -293,7 +302,10 @@ class BackendController {
     this.requireCapture();
     return this.submitCapture(
       owner,
-      validate(z.string().trim().min(1).max(80).refine(validText), name),
+      validate(
+        z.string().trim().min(1).max(80).refine(validText),
+        decodeProfileName(name),
+      ),
       media,
       body,
       null,

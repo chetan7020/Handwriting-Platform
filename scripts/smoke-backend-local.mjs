@@ -196,6 +196,14 @@ os.execv(${JSON.stringify(renderer)}, [${JSON.stringify(renderer)}, *sys.argv[1:
     assert.equal(profileCode, 0);
   }
 
+  if (env.HANDWRITING_WEB_BROWSER === "1") {
+    const [webCode] = await once(
+      start(process.execPath, ["scripts/verify-web.mjs"]),
+      "exit",
+    );
+    assert.equal(webCode, 0);
+  }
+
   const retry = await submit("retry-first");
   await waitForMarker("retry-first");
   await waitForState(retry, "succeeded");
