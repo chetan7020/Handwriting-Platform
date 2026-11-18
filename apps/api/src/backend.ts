@@ -26,6 +26,7 @@ import {
 } from "@nestjs/common";
 import {
   Database,
+  Readiness,
   QueueCapacityError,
   captureEnabled,
   documentSchema,
@@ -41,6 +42,7 @@ import { Owner } from "./access.js";
 
 const DATABASE = Symbol("database");
 const OBJECTS = Symbol("objects");
+const READINESS = Symbol("readiness");
 const validText = (value: string) =>
   !value.includes("\0") && !/\p{Surrogate}/u.test(value);
 const documentInput = z
@@ -98,6 +100,16 @@ export class PrivateErrorFilter implements ExceptionFilter {
             : status === 404
               ? "not_found"
               : "invalid_input";
+    if (
+      status === 503 &&
+      typeof body === "object" &&
+      body !== null &&
+      "code" in body &&
+      body.code === "dependencies_unavailable"
+    ) {
+      response.status(status).json(body as { code: string });
+      return;
+    }
     response.status(status).json({ code });
   }
 }
@@ -155,7 +167,19 @@ class BackendController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(OBJECTS) private readonly objects: ObjectStore,
+    @Inject(READINESS) private readonly readiness: Readiness,
   ) {}
+
+  @Get("readiness")
+  async ready() {
+    const state = await this.readiness.check();
+    if (!state.ready)
+      throw new ServiceUnavailableException({
+        code: "dependencies_unavailable",
+        ...state,
+      });
+    return state;
+  }
 
   @Post("documents")
   async create(@Owner() owner: string, @Body() body: unknown) {
@@ -451,16 +475,19 @@ export class BackendModule {
       objects.close();
       throw error;
     }
+    const readiness = new Readiness(db, objects);
     return {
       module: BackendModule,
       controllers: [BackendController],
       providers: [
         { provide: DATABASE, useValue: db },
         { provide: OBJECTS, useValue: objects },
+        { provide: READINESS, useValue: readiness },
         {
           provide: "shutdown",
           useValue: {
             onApplicationShutdown: async () => {
+              await readiness.close();
               objects.close();
               await db.close();
             },

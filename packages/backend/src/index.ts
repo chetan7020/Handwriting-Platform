@@ -1,3 +1,7 @@
+import { Queue } from "bullmq";
+import { evaluateReadiness } from "./readiness.js";
+import type { Database as Postgres } from "./database.js";
+import type { ObjectStore as Storage } from "./objects.js";
 export {
   artifactPrefix,
   profilePrefix,
@@ -25,3 +29,37 @@ export const redisConnection = () => ({
 });
 
 export const captureEnabled = () => process.env.HANDWRITING_CAPTURE === "1";
+
+export class Readiness {
+  private readonly queue = new Queue(renderQueue, {
+    connection: {
+      ...redisConnection(),
+      connectTimeout: 1200,
+      maxRetriesPerRequest: 0,
+      enableOfflineQueue: false,
+    },
+  });
+  private pending?: ReturnType<typeof evaluateReadiness>;
+
+  constructor(
+    private readonly database: Postgres,
+    private readonly storage: Storage,
+  ) {
+    this.queue.on("error", () => {});
+  }
+
+  check() {
+    this.pending ??= evaluateReadiness({
+      database: () => this.database.available(),
+      storage: () => this.storage.available(),
+      worker: async () => (await this.queue.getWorkersCount()) > 0,
+    }).finally(() => {
+      this.pending = undefined;
+    });
+    return this.pending;
+  }
+
+  close() {
+    return this.queue.close();
+  }
+}
