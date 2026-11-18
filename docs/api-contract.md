@@ -1,6 +1,6 @@
 # API and job contract (proposed v1)
 
-Status: design only. Implement in M4 after renderer/font CLIs work. Prefer ordinary Node REST endpoints and one Node job worker. Exact DTOs should be generated from shared schemas and covered by tests.
+Status: the first M4 slice implements the [private text render API](development/backend-m4.md). Capture and profile operations below remain planned. Prefer ordinary Node REST endpoints and one Node job worker. Exact DTOs should be generated from shared schemas and covered by tests.
 
 ## Resources and operations
 
