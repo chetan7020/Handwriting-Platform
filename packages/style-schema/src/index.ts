@@ -1,5 +1,5 @@
 import { z } from "zod";
-/** Physical dimensions use millimetres and points. M1 must validate font-specific layout. */
+/** Margins use millimetres, spacing and font size use points, and line height is a multiplier. */
 export const styleSchema = z
   .object({
     version: z.literal(1),
@@ -11,7 +11,18 @@ export const styleSchema = z
     inkColor: z
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/)
+      .transform((color) => color.toLowerCase())
       .default("#182536"),
+    paperColor: z
+      .string()
+      .toLowerCase()
+      .pipe(z.enum(["#ffffff", "#fffdf7"]))
+      .default("#ffffff"),
+    marginLine: z.boolean().default(false),
+    pageNumbers: z.boolean().default(false),
+    letterSpacingPt: z.number().min(0).max(2).default(0),
+    wordSpacingPt: z.number().min(0).max(6).default(0),
+    paragraphSpacingPt: z.number().min(0).max(24).default(0),
     variation: z.number().min(0).max(1).default(0),
     seed: z.number().int().min(0).max(4_294_967_295).default(0),
   })

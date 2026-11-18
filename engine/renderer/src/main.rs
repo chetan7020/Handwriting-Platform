@@ -1,4 +1,5 @@
 mod layout;
+mod paper;
 
 use crate::layout::{HEIGHT, WIDTH, paginate};
 use krilla::{
@@ -14,13 +15,14 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 #[serde(deny_unknown_fields)]
 struct Document {
     version: u32,
-    blocks: Vec<Paragraph>,
+    blocks: Vec<Block>,
 }
 
 #[derive(Deserialize, Serialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-enum Paragraph {
+#[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
+enum Block {
     Paragraph { text: String },
+    PageBreak {},
 }
 
 #[derive(Deserialize, Serialize)]
@@ -33,6 +35,12 @@ struct Style {
     font_size_pt: f32,
     line_height: f32,
     ink_color: String,
+    paper_color: String,
+    margin_line: bool,
+    page_numbers: bool,
+    letter_spacing_pt: f32,
+    word_spacing_pt: f32,
+    paragraph_spacing_pt: f32,
     variation: f32,
     seed: u32,
 }
@@ -47,6 +55,12 @@ impl Default for Style {
             font_size_pt: 12.0,
             line_height: 1.5,
             ink_color: "#182536".into(),
+            paper_color: "#ffffff".into(),
+            margin_line: false,
+            page_numbers: false,
+            letter_spacing_pt: 0.0,
+            word_spacing_pt: 0.0,
+            paragraph_spacing_pt: 0.0,
             variation: 0.0,
             seed: 0,
         }
@@ -55,16 +69,21 @@ impl Default for Style {
 
 impl Style {
     fn ink(&mut self) -> Result<rgb::Color> {
+        self.paper_color.make_ascii_lowercase();
         if self.version != 1
             || self.paper != "A4"
-            || self.ruling != "plain"
-            || self.variation != 0.0
+            || !matches!(self.ruling.as_str(), "plain" | "ruled")
+            || !matches!(self.paper_color.as_str(), "#ffffff" | "#fffdf7")
+            || !(0.0..=1.0).contains(&self.variation)
+            || !(0.0..=2.0).contains(&self.letter_spacing_pt)
+            || !(0.0..=6.0).contains(&self.word_spacing_pt)
+            || !(0.0..=24.0).contains(&self.paragraph_spacing_pt)
             || !(5.0..=50.0).contains(&self.margin_mm)
             || !(6.0..=72.0).contains(&self.font_size_pt)
             || !(1.0..=3.0).contains(&self.line_height)
         {
             return Err(
-                "M1 requires style version 1, plain A4, zero variation and in-range dimensions"
+                "expected A4 style version 1 with supported paper options and in-range settings"
                     .into(),
             );
         }
@@ -104,7 +123,7 @@ fn hash(data: &[u8]) -> String {
 fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     let [document_path, style_path, font_path, pdf_path, layout_path] = paths else {
         return Err(
-            "Usage: renderer --health | renderer render DOCUMENT STYLE FONT PDF LAYOUT (M1)".into(),
+            "Usage: renderer --health | renderer render DOCUMENT STYLE FONT PDF LAYOUT".into(),
         );
     };
     let mut document: Document = read_json(Path::new(document_path), 1_000_000)?;
@@ -116,14 +135,19 @@ fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     if document
         .blocks
         .iter()
-        .map(|Paragraph::Paragraph { text }| text.encode_utf16().count())
+        .filter_map(|block| match block {
+            Block::Paragraph { text } => Some(text.encode_utf16().count()),
+            Block::PageBreak {} => None,
+        })
         .sum::<usize>()
         > 100_000
     {
         return Err("document exceeds 100000 UTF-16 code units".into());
     }
-    for Paragraph::Paragraph { text } in &mut document.blocks {
-        *text = text.replace("\r\n", "\n").replace('\r', "\n");
+    for block in &mut document.blocks {
+        if let Block::Paragraph { text } = block {
+            *text = text.replace("\r\n", "\n").replace('\r', "\n");
+        }
     }
 
     let font_bytes = Arc::new(read_bounded(Path::new(font_path), 8_000_000)?);
@@ -135,6 +159,9 @@ fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     {
         return Err("expected a static TrueType outline font containing '?'".into());
     }
+    if style.page_numbers && ('0'..='9').any(|digit| glyph_face.glyph_index(digit).is_none()) {
+        return Err("page numbers require a font containing ASCII digits".into());
+    }
     let font = Font::new(font_bytes.clone().into(), 0).ok_or("unsupported PDF font")?;
     let mut layout = paginate(&document, &style, &glyph_face)?;
     layout.document_sha256 = hash(&serde_json::to_vec(&document)?);
@@ -145,6 +172,7 @@ fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     for page in &layout.pages {
         let mut pdf_page = pdf.start_page_with(PageSettings::new(WIDTH, HEIGHT));
         let mut surface = pdf_page.surface();
+        paper::draw(&mut surface, &page.paper, &font, &glyph_face, layout.margin);
         surface.set_fill(Some(Fill {
             paint: ink.into(),
             ..Default::default()
@@ -191,9 +219,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!(
-                "Usage: renderer --health | renderer render DOCUMENT STYLE FONT PDF LAYOUT (M1)"
-            );
+            eprintln!("Usage: renderer --health | renderer render DOCUMENT STYLE FONT PDF LAYOUT");
             std::process::exit(2);
         }
     }
