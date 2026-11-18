@@ -488,3 +488,22 @@ input[type="checkbox"] {
   background: #fffefa;
   color: var(--ink);
 }
+
+.preview-tools .page-select {
+  margin-left: 0;
+}
+.preview-tools .page-select select {
+  width: auto;
+}
+@media (max-width: 750px) {
+  .preview-tools {
+    flex-wrap: wrap;
+  }
+  .preview-tools .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .preview-tools select {
+    min-height: 44px;
+  }
+}
