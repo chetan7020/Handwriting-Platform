@@ -37,3 +37,5 @@ Synthetic fixture checks executed during this documentation handoff only validat
 [M6 request admission and privacy evidence](development/release-privacy.md) covers local HTTP and durable job limits.
 
 [M6 local backup and restore drill](development/local-recovery.md) verifies owner scope and recovery integrity for PostgreSQL and S3-compatible assets.
+
+[M6 service readiness, release checks and print evidence](development/release-checks.md) document the local verification and pending release gates.
