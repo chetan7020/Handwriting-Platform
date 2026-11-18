@@ -52,6 +52,7 @@ it("opens the latest preview and invalidates it when the document changes", asyn
     target: { value: "test-token".repeat(5) },
   });
   fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
   fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
   expect(
     await screen.findByRole("img", { name: "Rendered page 1" }),
@@ -85,4 +86,27 @@ it("offers an authenticated capture template and labelled capture inputs", async
   ).toBeTruthy();
   expect(screen.getByLabelText("Profile name")).toBeTruthy();
   expect(screen.getByLabelText("Capture image", { exact: true })).toBeTruthy();
+});
+
+it("keeps the workspace locked when the server rejects a token", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ code: "unauthorized" }, { status: 401 })),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "wrong-token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "access token was rejected",
+  );
+  expect(screen.queryByRole("button", { name: "Lock workspace" })).toBeNull();
+  expect(
+    (
+      screen.getByRole("button", {
+        name: "Generate preview",
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true);
 });

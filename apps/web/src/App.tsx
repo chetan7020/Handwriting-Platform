@@ -100,6 +100,8 @@ export function App() {
   });
   const [entry, setEntry] = useState("");
   const [token, setToken] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const authentication = useRef<AbortController | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [profileId, setProfileId] = useState("");
   const [ink, setInk] = useState("#182536");
@@ -133,19 +135,39 @@ export function App() {
     }
   }, [draft, remember]);
 
-  useEffect(() => () => current.current?.abort(), []);
-  useEffect(() => {
-    if (!token) return;
+  useEffect(
+    () => () => {
+      current.current?.abort();
+      authentication.current?.abort();
+    },
+    [],
+  );
+
+  async function unlock(event: FormEvent) {
+    event.preventDefault();
+    if (authentication.current || !entry.trim()) return;
+    const candidate = entry.trim();
     const work = new AbortController();
-    void json<Profile[]>(token, "/profiles", { signal: work.signal })
-      .then((items) => {
-        if (!work.signal.aborted) setProfiles(items);
-      })
-      .catch((reason) => {
-        if (!work.signal.aborted) setError(reason.message);
+    authentication.current = work;
+    setUnlocking(true);
+    setError("");
+    try {
+      const profiles = await json<Profile[]>(candidate, "/profiles", {
+        signal: work.signal,
       });
-    return () => work.abort();
-  }, [token]);
+      if (work.signal.aborted) return;
+      setProfiles(profiles);
+      setToken(candidate);
+      setEntry("");
+    } catch (reason) {
+      if (!work.signal.aborted) setError((reason as Error).message);
+    } finally {
+      if (authentication.current === work) {
+        authentication.current = null;
+        if (!work.signal.aborted) setUnlocking(false);
+      }
+    }
+  }
 
   function resetRender() {
     current.current?.abort();
@@ -316,26 +338,19 @@ export function App() {
             Lock workspace
           </button>
         ) : (
-          <form
-            className="access"
-            onSubmit={(event) => {
-              event.preventDefault();
-              setToken(entry.trim());
-              setEntry("");
-              setError("");
-            }}
-          >
+          <form className="access" onSubmit={(event) => void unlock(event)}>
             <label htmlFor="token">Local access token</label>
             <input
               id="token"
               type="password"
               autoComplete="off"
+              disabled={unlocking}
               value={entry}
               onChange={(event) => setEntry(event.target.value)}
               required
             />
-            <button className="quiet" type="submit">
-              Unlock workspace
+            <button className="quiet" type="submit" disabled={unlocking}>
+              {unlocking ? "Checking access…" : "Unlock workspace"}
             </button>
           </form>
         )}
