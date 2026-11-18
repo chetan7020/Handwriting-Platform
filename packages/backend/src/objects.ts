@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -36,6 +37,28 @@ export class ObjectStore {
         abortSignal: AbortSignal.timeout(15_000),
       },
     );
+  }
+
+  async readBytes(key: string, limit: number) {
+    const object = await this.read(key);
+    if (!(object.Body instanceof Readable))
+      throw new Error("Object unavailable");
+    const stream = object.Body;
+    try {
+      if (object.ContentLength !== undefined && object.ContentLength > limit)
+        throw new Error("Object exceeds read limit");
+      const parts: Buffer[] = [];
+      let size = 0;
+      for await (const data of stream) {
+        const chunk = Buffer.from(data);
+        size += chunk.length;
+        if (size > limit) throw new Error("Object exceeds read limit");
+        parts.push(chunk);
+      }
+      return Buffer.concat(parts, size);
+    } finally {
+      stream.destroy();
+    }
   }
 
   async deleteAttempt(prefix: string) {

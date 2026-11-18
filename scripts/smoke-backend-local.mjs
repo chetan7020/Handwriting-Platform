@@ -28,6 +28,9 @@ const renderer = resolve(
 const env = {
   ...process.env,
   HANDWRITING_M4: "1",
+  ...(process.env.HANDWRITING_SYNTHETIC_CAPTURE && {
+    HANDWRITING_CAPTURE: "1",
+  }),
   PORT: "44121",
   DATABASE_URL:
     process.env.DATABASE_URL ??
@@ -184,6 +187,14 @@ os.execv(${JSON.stringify(renderer)}, [${JSON.stringify(renderer)}, *sys.argv[1:
   );
   assert.equal(code, 0);
   assert.ok(!logs.includes("synthetic-secret-log-marker"));
+
+  if (env.HANDWRITING_SYNTHETIC_CAPTURE) {
+    const [profileCode] = await once(
+      start(process.execPath, ["scripts/verify-profiles.mjs"]),
+      "exit",
+    );
+    assert.equal(profileCode, 0);
+  }
 
   const retry = await submit("retry-first");
   await waitForMarker("retry-first");
