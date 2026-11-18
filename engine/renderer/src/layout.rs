@@ -1,6 +1,6 @@
 use crate::{Block, Document, Result, Style, paper::Paper};
 use krilla::text::{GlyphId, KrillaGlyph};
-use rustybuzz::{Direction, Face, UnicodeBuffer, shape};
+use rustybuzz::{Direction, Face, Feature, UnicodeBuffer, shape, ttf_parser::Tag};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use unicode_script::{Script, UnicodeScript};
@@ -35,6 +35,7 @@ pub struct Warning {
 struct EffectiveFeatures {
     shaping: &'static str,
     random_glyph_alternates: bool,
+    stylistic_alternates: bool,
 }
 
 #[derive(Serialize)]
@@ -94,6 +95,27 @@ fn display_character(face: &Face<'_>, ch: char) -> char {
     }
 }
 
+const SALT: Tag = Tag::from_bytes(b"salt");
+
+pub fn supports_alternates(face: &Face<'_>) -> bool {
+    let Some(table) = face.tables().gsub else {
+        return false;
+    };
+    table
+        .scripts
+        .find(Tag::from_bytes(b"latn"))
+        .or_else(|| table.scripts.find(Tag::from_bytes(b"DFLT")))
+        .and_then(|script| script.default_language)
+        .is_some_and(|language| {
+            language
+                .feature_indices
+                .into_iter()
+                .chain(language.required_feature)
+                .filter_map(|index| table.features.get(index))
+                .any(|feature| feature.tag == SALT && !feature.lookup_indices.is_empty())
+        })
+}
+
 fn shape_line(face: &Face<'_>, text: &str, size: f32, style: &Style) -> ShapedLine {
     let mut shaped_text = String::new();
     let mut source_offsets = Vec::new();
@@ -106,7 +128,13 @@ fn shape_line(face: &Face<'_>, text: &str, size: f32, style: &Style) -> ShapedLi
     buffer.push_str(&shaped_text);
     buffer.set_direction(Direction::LeftToRight);
     buffer.set_script(rustybuzz::script::LATIN);
-    let shaped = shape(face, &[], buffer);
+    let alternate = [Feature::new(SALT, 1, ..)];
+    let features = if style.stylistic_alternates {
+        &alternate[..]
+    } else {
+        &[]
+    };
+    let shaped = shape(face, features, buffer);
     let infos = shaped.glyph_infos();
     let scale = 1.0 / face.units_per_em() as f32;
     let mut glyphs = Vec::with_capacity(infos.len());
@@ -383,6 +411,7 @@ pub fn paginate(document: &Document, style: &Style, face: &Face<'_>) -> Result<L
         effective_features: EffectiveFeatures {
             shaping: "Latin OpenType defaults from the supplied font",
             random_glyph_alternates: false,
+            stylistic_alternates: style.stylistic_alternates,
         },
     })
 }

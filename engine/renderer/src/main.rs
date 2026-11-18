@@ -41,6 +41,7 @@ struct Style {
     letter_spacing_pt: f32,
     word_spacing_pt: f32,
     paragraph_spacing_pt: f32,
+    stylistic_alternates: bool,
     variation: f32,
     seed: u32,
 }
@@ -61,6 +62,7 @@ impl Default for Style {
             letter_spacing_pt: 0.0,
             word_spacing_pt: 0.0,
             paragraph_spacing_pt: 0.0,
+            stylistic_alternates: false,
             variation: 0.0,
             seed: 0,
         }
@@ -161,6 +163,9 @@ fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     }
     if style.page_numbers && ('0'..='9').any(|digit| glyph_face.glyph_index(digit).is_none()) {
         return Err("page numbers require a font containing ASCII digits".into());
+    }
+    if style.stylistic_alternates && !layout::supports_alternates(&glyph_face) {
+        return Err("stylisticAlternates requires a Latin OpenType salt feature".into());
     }
     let font = Font::new(font_bytes.clone().into(), 0).ok_or("unsupported PDF font")?;
     let mut layout = paginate(&document, &style, &glyph_face)?;
