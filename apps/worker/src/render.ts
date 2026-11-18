@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { Queue, Worker } from "bullmq";
 import {
   artifactPrefix,
+  captureEnabled,
   Database,
   redisConnection,
   renderQueue,
@@ -16,6 +17,9 @@ import {
   type JobRecord,
   type ObjectStore,
 } from "@handwriting/backend";
+
+import { discardCapture, processCapture } from "./capture.js";
+import { readIsolated, runIsolated } from "./isolated.js";
 
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -32,7 +36,8 @@ const pngHeader = Buffer.from("89504e470d0a1a0a", "hex");
 
 const diagnosticsSchema = z.object({
   renderer: z.string().regex(/^renderer\/\d+\.\d+\.\d+$/),
-  font_sha256: z.literal(fontSha256),
+  font_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  warnings: z.array(z.object({ character: z.string().max(2) })).max(100_000),
   style_sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
@@ -113,20 +118,27 @@ async function render(
   await writeFile(join(work, "style.json"), JSON.stringify(job.style), {
     mode: 0o600,
   });
+  const fontIdentity = job.font?.sha256 ?? fontSha256;
+  const readOutput = job.font
+    ? (name: string, maximum: number) => readIsolated(work, name, maximum)
+    : (name: string, maximum: number) => limitedRead(join(work, name), maximum);
+  if (job.font) {
+    if (!captureEnabled())
+      throw new InvalidRender("capture_runtime_unavailable");
+    const bytes = await store.readBytes(job.font.key, 8 * 1024 * 1024);
+    if (sha256(bytes) !== fontIdentity) throw new InvalidRender("invalid_font");
+    await writeFile(join(work, "input.ttf"), bytes, { mode: 0o600 });
+  }
   try {
-    await command(
-      work,
-      renderer,
-      [
-        "render",
-        "document.json",
-        "style.json",
-        font,
-        "export.pdf",
-        "layout.json",
-      ],
-      signal,
-    );
+    const args = [
+      "document.json",
+      "style.json",
+      job.font ? "input.ttf" : font,
+      "export.pdf",
+      "layout.json",
+    ];
+    if (job.font) await runIsolated(work, "render", args, signal);
+    else await command(work, renderer, ["render", ...args], signal);
   } catch (error) {
     if (
       typeof error === "object" &&
@@ -139,35 +151,35 @@ async function render(
     throw error;
   }
   const layout = diagnosticsSchema.safeParse(
-    JSON.parse(
-      (await limitedRead(join(work, "layout.json"), maxBytes)).toString(),
-    ),
+    JSON.parse((await readOutput("layout.json", maxBytes)).toString()),
   );
-  if (!layout.success) throw new InvalidRender("invalid_artifact");
+  if (!layout.success || layout.data.font_sha256 !== fontIdentity)
+    throw new InvalidRender("invalid_artifact");
   const pageCount = Number(
-    (
-      await command(work, "qpdf", ["--show-npages", "export.pdf"], signal)
+    (job.font
+      ? await runIsolated(work, "pdf-pages", ["export.pdf"], signal)
+      : await command(work, "qpdf", ["--show-npages", "export.pdf"], signal)
     ).trim(),
   );
   if (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > maxPages)
     throw new InvalidRender("resource_limit");
-  await command(work, "qpdf", ["--check", "export.pdf"], signal);
-  const pdf = await limitedRead(join(work, "export.pdf"), maxBytes);
+  if (job.font) await runIsolated(work, "pdf-check", ["export.pdf"], signal);
+  else await command(work, "qpdf", ["--check", "export.pdf"], signal);
+  const pdf = await readOutput("export.pdf", maxBytes);
   if (!pdf.subarray(0, 5).equals(Buffer.from("%PDF-")))
     throw new InvalidRender("invalid_artifact");
   const pdfSha256 = sha256(pdf);
-  await command(
-    work,
-    python,
-    [join(root, "scripts/render_preview.py"), "export.pdf", "preview"],
-    signal,
-  );
+  if (job.font)
+    await runIsolated(work, "preview", ["export.pdf", "preview"], signal);
+  else
+    await command(
+      work,
+      python,
+      [join(root, "scripts/render_preview.py"), "export.pdf", "preview"],
+      signal,
+    );
   const parsed = previewsSchema.safeParse(
-    JSON.parse(
-      (
-        await limitedRead(join(work, "preview/manifest.json"), 100_000)
-      ).toString(),
-    ),
+    JSON.parse((await readOutput("preview/manifest.json", 100_000)).toString()),
   );
   if (
     !parsed.success ||
@@ -184,10 +196,7 @@ async function render(
     const expectedFile = `page-${String(page.number).padStart(String(pageCount).length, "0")}.png`;
     if (page.number !== index + 1 || page.file !== expectedFile)
       throw new InvalidRender("invalid_artifact");
-    const png = await limitedRead(
-      join(work, "preview", page.file),
-      8 * 1024 * 1024,
-    );
+    const png = await readOutput("preview/" + page.file, 8 * 1024 * 1024);
     if (
       !png.subarray(0, 8).equals(pngHeader) ||
       png.length < 24 ||
@@ -211,6 +220,7 @@ async function render(
     fontSha256: layout.data.font_sha256,
     rendererVersion: layout.data.renderer,
     styleSha256: layout.data.style_sha256,
+    missingGlyphs: layout.data.warnings.map(({ character }) => character),
   };
 }
 
@@ -248,6 +258,15 @@ export async function startRendererWorker() {
   const worker = new Worker(
     renderQueue,
     async (task) => {
+      if (task.name === "capture") {
+        if (!captureEnabled()) throw new Error("capture_runtime_unavailable");
+        return processCapture(
+          db,
+          store,
+          task.id!,
+          task.attemptsMade + 1 < (task.opts.attempts ?? 1),
+        );
+      }
       const job = await db.claim(task.id!);
       const attempt = job?.attempt;
       if (!job || !attempt) return;
@@ -305,7 +324,10 @@ export async function startRendererWorker() {
     void task
       .getState()
       .then((state) => {
-        if (state === "failed") return db.failTerminal(id);
+        if (state === "failed")
+          return task.name === "capture"
+            ? db.failProfileTerminal(id)
+            : db.failTerminal(id);
       })
       .catch(() => console.error("Render terminal-state update pending"));
   });
@@ -314,14 +336,21 @@ export async function startRendererWorker() {
   const timer = setInterval(() => {
     if (maintenance) return;
     maintenance = (async () => {
-      const jobs = await db.pending();
-      for (const jobId of jobs) {
+      const renders = (await db.pending()).map((id) => ({
+        id,
+        name: "render",
+      }));
+      const captures = captureEnabled()
+        ? (await db.pendingProfiles()).map((id) => ({ id, name: "capture" }))
+        : [];
+      for (const { id: jobId, name } of [...renders, ...captures]) {
         const state = await queue.getJobState(jobId);
         if (state === "failed" || state === "completed") {
-          await db.failTerminal(jobId);
+          if (name === "capture") await db.failProfileTerminal(jobId);
+          else await db.failTerminal(jobId);
         } else if (state === "unknown") {
           await queue.add(
-            "render",
+            name,
             {},
             {
               jobId,
@@ -335,6 +364,10 @@ export async function startRendererWorker() {
       }
       if (Date.now() >= nextCleanup) {
         nextCleanup = Date.now() + 60_000;
+        if (captureEnabled()) {
+          for (const { id, profile_id } of await db.expiredProfileAttempts())
+            await discardCapture(db, store, profile_id, id);
+        }
         for (const { id, job_id } of await db.expiredAttempts()) {
           await discard(db, store, job_id, id);
         }

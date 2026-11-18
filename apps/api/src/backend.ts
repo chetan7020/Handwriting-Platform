@@ -1,4 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import {
   BadRequestException,
@@ -26,12 +27,14 @@ import {
 } from "@nestjs/common";
 import {
   Database,
+  captureEnabled,
   documentSchema,
   sha256,
   storageFromEnvironment,
   styleSchema,
   z,
   type JobRecord,
+  type ProfileRecord,
   type ObjectStore,
 } from "@handwriting/backend";
 
@@ -51,7 +54,11 @@ const documentInput = z
   })
   .strict();
 const jobInput = z
-  .object({ documentId: z.uuid(), style: styleSchema })
+  .object({
+    documentId: z.uuid(),
+    style: styleSchema,
+    profileId: z.uuid().optional(),
+  })
   .strict();
 
 @Catch()
@@ -110,7 +117,30 @@ function publicJob(job: JobRecord) {
       rendererVersion: job.artifacts.rendererVersion,
       documentRevision: job.artifacts.documentRevision,
       styleSha256: job.artifacts.styleSha256,
+      missingGlyphs: job.artifacts.missingGlyphs ?? [],
     }),
+  };
+}
+
+const alphabet =
+  "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,!?;:'\"-()&@/";
+function decodeProfileName(name: string | undefined) {
+  try {
+    return name === undefined ? undefined : decodeURIComponent(name);
+  } catch {
+    throw new BadRequestException({ code: "invalid_input" });
+  }
+}
+
+function publicProfile(profile: ProfileRecord) {
+  return {
+    id: profile.id,
+    name: profile.name,
+    previousId: profile.previous_id,
+    state: profile.state,
+    report: profile.report,
+    fontSha256: profile.font_sha256,
+    error: profile.error,
   };
 }
 
@@ -221,6 +251,144 @@ class BackendController {
     return doc;
   }
 
+  @Get("capture-template")
+  @Header("Cache-Control", "no-store")
+  async template(@Headers("authorization") header: string | undefined) {
+    this.owners.resolve(header);
+    this.requireCapture();
+    try {
+      const path = process.env.HANDWRITING_TEMPLATE_PDF;
+      if (!path) throw new Error("Template unavailable");
+      const bytes = await readFile(path);
+      if (bytes.length > 500_000 || bytes.subarray(0, 5).toString() !== "%PDF-")
+        throw new Error("Invalid template");
+      return new StreamableFile(bytes, {
+        type: "application/pdf",
+        disposition: 'attachment; filename="capture-template.pdf"',
+      });
+    } catch {
+      throw new ServiceUnavailableException({ code: "template_unavailable" });
+    }
+  }
+
+  @Get("profiles")
+  @Header("Cache-Control", "no-store")
+  async profiles(@Headers("authorization") header: string | undefined) {
+    const owner = this.owners.resolve(header);
+    if (!captureEnabled()) return [];
+    return (await this.db.profiles(owner)).map(publicProfile);
+  }
+
+  @Get("profiles/:id")
+  @Header("Cache-Control", "no-store")
+  async profile(
+    @Headers("authorization") header: string | undefined,
+    @Param("id") id: string,
+  ) {
+    return publicProfile(
+      await this.loadProfile(this.owners.resolve(header), id),
+    );
+  }
+
+  @Post("profiles")
+  @HttpCode(202)
+  async capture(
+    @Headers("authorization") header: string | undefined,
+    @Headers("content-type") media: string | undefined,
+    @Headers("x-profile-name") name: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const owner = this.owners.resolve(header);
+    this.requireCapture();
+    return this.submitCapture(
+      owner,
+      validate(
+        z.string().trim().min(1).max(80).refine(validText),
+        decodeProfileName(name),
+      ),
+      media,
+      body,
+      null,
+      null,
+    );
+  }
+
+  @Post("profiles/:id/revisions")
+  @HttpCode(202)
+  async correct(
+    @Headers("authorization") header: string | undefined,
+    @Headers("content-type") media: string | undefined,
+    @Headers("x-capture-characters") selection: string | undefined,
+    @Param("id") id: string,
+    @Body() body: unknown,
+  ) {
+    const owner = this.owners.resolve(header);
+    const base = await this.loadProfile(owner, id);
+    if (!base.profile_key)
+      throw new ConflictException({ code: "profile_not_ready" });
+    const characters = validate(
+      z
+        .string()
+        .min(1)
+        .max(76)
+        .refine((value) => [...value].every((ch) => alphabet.includes(ch))),
+      selection,
+    );
+    return this.submitCapture(
+      owner,
+      base.name,
+      media,
+      body,
+      base.id,
+      characters,
+    );
+  }
+
+  private requireCapture() {
+    if (!captureEnabled()) throw new NotFoundException({ code: "not_found" });
+  }
+
+  private async loadProfile(owner: string, id: string) {
+    this.requireCapture();
+    const profile = await this.db.profile(owner, validate(z.uuid(), id));
+    if (!profile) throw new NotFoundException({ code: "not_found" });
+    return profile;
+  }
+
+  private async submitCapture(
+    owner: string,
+    name: string,
+    media: string | undefined,
+    body: unknown,
+    previous: string | null,
+    characters: string | null,
+  ) {
+    const type = media?.split(";")[0];
+    const signature =
+      type === "image/png"
+        ? "89504e470d0a1a0a"
+        : type === "image/jpeg"
+          ? "ffd8ff"
+          : "";
+    if (
+      !Buffer.isBuffer(body) ||
+      !signature ||
+      body.subarray(0, signature.length / 2).toString("hex") !== signature
+    ) {
+      throw new BadRequestException({ code: "invalid_capture" });
+    }
+    const id = randomUUID();
+    await this.objects.write(
+      `profiles/${id}/source`,
+      body,
+      type!,
+      AbortSignal.timeout(15_000),
+    );
+    return publicProfile(
+      await this.db.createProfile(id, owner, name, previous, characters),
+    );
+  }
+
   @Post("render-jobs")
   @HttpCode(202)
   async render(
@@ -235,7 +403,18 @@ class BackendController {
     }
     const doc = await this.db.document(owner, input.documentId);
     if (!doc) throw new NotFoundException({ code: "not_found" });
-    const job = await this.db.submit(owner, doc, key, input.style);
+    let font = null;
+    if (input.profileId) {
+      const profile = await this.loadProfile(owner, input.profileId);
+      if (!profile.font_key || !profile.font_sha256)
+        throw new ConflictException({ code: "profile_not_ready" });
+      font = {
+        id: profile.id,
+        key: profile.font_key,
+        sha256: profile.font_sha256,
+      };
+    }
+    const job = await this.db.submit(owner, doc, key, input.style, font);
     if (!job) throw new ConflictException({ code: "idempotency_conflict" });
     return publicJob(job);
   }

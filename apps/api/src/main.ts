@@ -23,5 +23,10 @@ app.useBodyParser("raw", {
   limit: "400kb",
   inflate: false,
 });
+app.useBodyParser("raw", {
+  type: ["image/png", "image/jpeg"],
+  limit: "20mb",
+  inflate: false,
+});
 app.enableShutdownHooks();
 await app.listen(Number(process.env.PORT ?? 3000), "127.0.0.1");
