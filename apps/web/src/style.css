@@ -463,3 +463,47 @@ input[type="checkbox"] {
   align-items: center;
   gap: 4px;
 }
+
+.preview-error {
+  padding: 16px;
+  text-align: center;
+}
+
+.skip-links {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+.skip-links a {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-links a:focus {
+  position: relative;
+  clip-path: none;
+  display: inline-block;
+  padding: 10px 14px;
+  background: #fffefa;
+  color: var(--ink);
+}
+
+.preview-tools .page-select {
+  margin-left: 0;
+}
+.preview-tools .page-select select {
+  width: auto;
+}
+@media (max-width: 750px) {
+  .preview-tools {
+    flex-wrap: wrap;
+  }
+  .preview-tools .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+  .preview-tools select {
+    min-height: 44px;
+  }
+}

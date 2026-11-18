@@ -55,18 +55,46 @@ try {
   });
   page.setDefaultTimeout(15_000);
   await page.goto(site);
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await page.evaluate(() => globalThis.document.activeElement?.textContent),
+    "Skip to notebook",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(
+    await page.evaluate(() => globalThis.document.activeElement?.id),
+    "notebook",
+  );
   const unlock = async () => {
     await page
       .getByLabel("Local access token")
       .fill(process.env.HANDWRITING_TEST_ALICE);
     await page.getByRole("button", { name: "Unlock workspace" }).click();
   };
+  await page.getByLabel("Local access token").fill("incorrect_".repeat(4));
+  await page.getByRole("button", { name: "Unlock workspace" }).click();
+  await page.getByText(/access token was rejected/).waitFor();
+  assert.ok(
+    await page.getByRole("button", { name: "Generate preview" }).isDisabled(),
+  );
   await unlock();
+  await page.getByLabel("Paper color").selectOption("#fffdf7");
+  await page.getByLabel("Margin guide").check();
+  await page.getByLabel("Page numbers").check();
+  await page.getByLabel("Variation seed").fill("123");
+  const submitted = page.waitForRequest((request) =>
+    request.url().endsWith("/v1/render-jobs"),
+  );
   await page.getByRole("button", { name: "Generate preview" }).click();
+  const { style } = (await submitted).postDataJSON();
+  assert.equal(style.paperColor, "#fffdf7");
+  assert.equal(style.marginLine, true);
+  assert.equal(style.pageNumbers, true);
+  assert.equal(style.seed, 123);
   await page
     .getByRole("img", { name: "Rendered page 1" })
     .waitFor({ timeout: 90_000 });
-  await page.getByRole("button", { name: "Next page" }).click();
+  await page.getByLabel("Preview page").selectOption("2");
   await page.getByRole("img", { name: "Rendered page 2" }).waitFor();
   await page.getByLabel("Zoom").selectOption("125");
   const download = page.waitForEvent("download");
@@ -172,6 +200,10 @@ try {
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const target = await page
+    .getByRole("button", { name: "Previous page" })
+    .boundingBox();
+  assert.ok(target.width >= 44 && target.height >= 44);
   assert.ok(
     await page.evaluate(
       () =>
