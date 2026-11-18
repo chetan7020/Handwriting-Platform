@@ -734,7 +734,28 @@ export function App() {
               >
                 ‹
               </button>
-              <span>{result ? `${page} / ${result.pages}` : "— / —"}</span>
+              {result ? (
+                <label className="page-select">
+                  <span>Page</span>
+                  <select
+                    aria-label="Preview page"
+                    value={page}
+                    onChange={(event) => setPage(Number(event.target.value))}
+                  >
+                    {Array.from(
+                      { length: result.pages },
+                      (_, index) => index + 1,
+                    ).map((number) => (
+                      <option key={number} value={number}>
+                        {number}
+                      </option>
+                    ))}
+                  </select>
+                  <span>of {result.pages}</span>
+                </label>
+              ) : (
+                <span>— / —</span>
+              )}
               <button
                 className="icon-button"
                 aria-label="Next page"

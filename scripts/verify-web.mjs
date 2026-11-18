@@ -55,6 +55,16 @@ try {
   });
   page.setDefaultTimeout(15_000);
   await page.goto(site);
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await page.evaluate(() => globalThis.document.activeElement?.textContent),
+    "Skip to notebook",
+  );
+  await page.keyboard.press("Enter");
+  assert.equal(
+    await page.evaluate(() => globalThis.document.activeElement?.id),
+    "notebook",
+  );
   const unlock = async () => {
     await page
       .getByLabel("Local access token")
@@ -84,7 +94,7 @@ try {
   await page
     .getByRole("img", { name: "Rendered page 1" })
     .waitFor({ timeout: 90_000 });
-  await page.getByRole("button", { name: "Next page" }).click();
+  await page.getByLabel("Preview page").selectOption("2");
   await page.getByRole("img", { name: "Rendered page 2" }).waitFor();
   await page.getByLabel("Zoom").selectOption("125");
   const download = page.waitForEvent("download");
@@ -190,6 +200,10 @@ try {
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
+  const target = await page
+    .getByRole("button", { name: "Previous page" })
+    .boundingBox();
+  assert.ok(target.width >= 44 && target.height >= 44);
   assert.ok(
     await page.evaluate(
       () =>
