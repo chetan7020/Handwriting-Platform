@@ -126,6 +126,7 @@ export function App() {
   const current = useRef<AbortController | null>(null);
   const activeJob = useRef<string | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const draftIntent = useRef(0);
   const canRender = token && draft.title.trim() && draft.text.trim();
   const wordCount = draft.text.trim().split(/\s+/).filter(Boolean).length;
 
@@ -143,6 +144,7 @@ export function App() {
     () => () => {
       current.current?.abort();
       authentication.current?.abort();
+      draftIntent.current++;
     },
     [],
   );
@@ -190,12 +192,14 @@ export function App() {
   }
 
   function edit(next: Draft) {
+    draftIntent.current++;
     resetRender();
     setDraft(next);
   }
 
   async function importText(file: File | undefined) {
     if (!file) return;
+    const intent = ++draftIntent.current;
     try {
       if (!/\.txt$/i.test(file.name) || file.size > 400_000)
         throw new Error("Choose a UTF-8 .txt file under 400 KB.");
@@ -206,8 +210,11 @@ export function App() {
         throw new Error(
           "The text exceeds the document limit or contains an invalid character.",
         );
-      edit({ title: file.name.replace(/\.txt$/i, "").slice(0, 120), text });
+      if (intent === draftIntent.current) {
+        edit({ title: file.name.replace(/\.txt$/i, "").slice(0, 120), text });
+      }
     } catch (reason) {
+      if (intent !== draftIntent.current) return;
       setError(
         reason instanceof TypeError
           ? "This file is not valid UTF-8. Your draft is unchanged."
@@ -334,12 +341,11 @@ export function App() {
           <button
             className="quiet"
             onClick={() => {
-              resetRender();
               setToken("");
               setProfiles([]);
               setProfileId("");
               setRemember(false);
-              setDraft(emptyDraft);
+              edit(emptyDraft);
             }}
           >
             Lock workspace

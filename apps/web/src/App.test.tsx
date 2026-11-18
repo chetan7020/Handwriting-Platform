@@ -1,5 +1,6 @@
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -145,4 +146,30 @@ it("submits paper, guides, page numbers and the selected render seed", async () 
   expect((await screen.findByRole("alert")).textContent).toContain(
     "The render did not complete",
   );
+});
+
+it("keeps edits and newer imports when an older file read finishes late", async () => {
+  render(<App />);
+  const text = screen.getByLabelText("Note text") as HTMLTextAreaElement;
+  const control = screen.getByLabelText("Import UTF-8 text");
+  let finish: (bytes: ArrayBuffer) => void = () => {};
+  const slow = () =>
+    new Promise<ArrayBuffer>((resolve) => {
+      finish = resolve;
+    });
+  const upload = (name: string, arrayBuffer: () => Promise<ArrayBuffer>) =>
+    fireEvent.change(control, {
+      target: { files: [{ name, size: 12, arrayBuffer }] },
+    });
+  const bytes = (value: string) => new TextEncoder().encode(value).buffer;
+  upload("older.txt", slow);
+  fireEvent.change(text, { target: { value: "Typed right now" } });
+  await act(async () => finish(bytes("Old file")));
+  expect(text.value).toBe("Typed right now");
+
+  upload("another-old.txt", slow);
+  upload("latest.txt", async () => bytes("Latest file"));
+  await waitFor(() => expect(text.value).toBe("Latest file"));
+  await act(async () => finish(bytes("Stale again")));
+  expect(text.value).toBe("Latest file");
 });
