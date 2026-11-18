@@ -1,11 +1,604 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import note from "../../../fixtures/demo/sample-note.txt?raw";
+import { json, payload, request, saveFile, type Profile } from "./api";
+import "./style.css";
+
+const pageMarker = "\n--- page break ---\n";
+const demo =
+  note.trim() +
+  pageMarker +
+  "A note for tomorrow\n\nLeave a little space for an unexpected idea.\nWrite down one thing worth remembering.";
+const initialTitle = "The art of noticing";
+const maxText = 100_000;
+const emptyDraft = { title: initialTitle, text: demo };
+
+type Draft = typeof emptyDraft;
+type RenderJob = { id: string; state: string; pageCount?: number };
+
+function restoreDraft() {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem("handwriting-draft") ?? "null",
+    ) as Draft | null;
+    if (
+      saved &&
+      typeof saved.title === "string" &&
+      typeof saved.text === "string" &&
+      saved.text.length <= maxText
+    )
+      return saved;
+  } catch {
+    // Session storage is optional.
+  }
+  return emptyDraft;
+}
+
+function blocks(text: string) {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split(pageMarker)
+    .flatMap((part, index) => [
+      ...(index ? [{ type: "page-break" }] : []),
+      { type: "paragraph", text: part },
+    ]);
+}
+
+function PageImage({
+  token,
+  id,
+  page,
+}: {
+  token: string;
+  id: string;
+  page: number;
+}) {
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const work = new AbortController();
+    let current = "";
+    setUrl("");
+    setError(false);
+    void request(token, `/jobs/${id}/preview/${page}`, { signal: work.signal })
+      .then((response) => response.blob())
+      .then((blob) => {
+        if (work.signal.aborted) return;
+        current = URL.createObjectURL(blob);
+        setUrl(current);
+      })
+      .catch(() => {
+        if (!work.signal.aborted) setError(true);
+      });
+    return () => {
+      work.abort();
+      if (current) URL.revokeObjectURL(current);
+    };
+  }, [token, id, page]);
+
+  if (error) return <p role="alert">Page preview unavailable.</p>;
+  return url ? (
+    <img src={url} alt={`Rendered page ${page}`} />
+  ) : (
+    <p role="status">Loading page…</p>
+  );
+}
+
 export function App() {
+  const [draft, setDraft] = useState(restoreDraft);
+  const [remember, setRemember] = useState(() => {
+    try {
+      return sessionStorage.getItem("handwriting-draft") !== null;
+    } catch {
+      return false;
+    }
+  });
+  const [entry, setEntry] = useState("");
+  const [token, setToken] = useState("");
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [profileId, setProfileId] = useState("");
+  const [ink, setInk] = useState("#182536");
+  const [ruling, setRuling] = useState("ruled");
+  const [fontSize, setFontSize] = useState(16);
+  const [margin, setMargin] = useState(20);
+  const [spacing, setSpacing] = useState(1.5);
+  const [variation, setVariation] = useState(0.35);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [result, setResult] = useState<{ id: string; pages: number } | null>(
+    null,
+  );
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(100);
+  const current = useRef<AbortController | null>(null);
+  const activeJob = useRef<string | null>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const canRender = token && draft.title.trim() && draft.text.trim();
+  const wordCount = draft.text.trim().split(/\s+/).filter(Boolean).length;
+
+  useEffect(() => {
+    try {
+      if (remember)
+        sessionStorage.setItem("handwriting-draft", JSON.stringify(draft));
+      else sessionStorage.removeItem("handwriting-draft");
+    } catch {
+      // The editor stays usable when storage is disabled.
+    }
+  }, [draft, remember]);
+
+  useEffect(() => () => current.current?.abort(), []);
+  useEffect(() => {
+    if (!token) return;
+    const work = new AbortController();
+    void json<Profile[]>(token, "/profiles", { signal: work.signal })
+      .then((items) => {
+        if (!work.signal.aborted) setProfiles(items);
+      })
+      .catch((reason) => {
+        if (!work.signal.aborted) setError(reason.message);
+      });
+    return () => work.abort();
+  }, [token]);
+
+  function resetRender() {
+    current.current?.abort();
+    current.current = null;
+    if (activeJob.current && token) {
+      void request(token, `/jobs/${activeJob.current}`, {
+        method: "DELETE",
+      }).catch(() => {});
+      activeJob.current = null;
+    }
+    setResult(null);
+    setPage(1);
+    setStatus("");
+    setError("");
+  }
+
+  function edit(next: Draft) {
+    resetRender();
+    setDraft(next);
+  }
+
+  async function importText(file: File | undefined) {
+    if (!file) return;
+    try {
+      if (!/\.txt$/i.test(file.name) || file.size > 400_000)
+        throw new Error("Choose a UTF-8 .txt file under 400 KB.");
+      const text = new TextDecoder("utf-8", { fatal: true })
+        .decode(await file.arrayBuffer())
+        .replace(/\r\n?/g, "\n");
+      if (text.length > maxText || text.includes("\0"))
+        throw new Error(
+          "The text exceeds the document limit or contains an invalid character.",
+        );
+      edit({ title: file.name.replace(/\.txt$/i, "").slice(0, 120), text });
+    } catch (reason) {
+      setError(
+        reason instanceof TypeError
+          ? "This file is not valid UTF-8. Your draft is unchanged."
+          : (reason as Error).message,
+      );
+    }
+  }
+
+  async function generate(event: FormEvent) {
+    event.preventDefault();
+    if (!canRender) return;
+    resetRender();
+    const work = new AbortController();
+    current.current = work;
+    setStatus("Submitting render…");
+    try {
+      const doc = await json<{ id: string }>(token, "/documents", {
+        ...payload({
+          title: draft.title,
+          document: { version: 1, blocks: blocks(draft.text) },
+        }),
+        signal: work.signal,
+      });
+      const started = await json<RenderJob>(token, "/render-jobs", {
+        ...payload(
+          {
+            documentId: doc.id,
+            ...(profileId && { profileId }),
+            style: {
+              version: 1,
+              ruling,
+              inkColor: ink,
+              fontSizePt: fontSize,
+              marginMm: margin,
+              lineHeight: spacing,
+              variation,
+              seed: 42,
+            },
+          },
+          { "idempotency-key": crypto.randomUUID() },
+        ),
+        signal: work.signal,
+      });
+      if (work.signal.aborted) return;
+      activeJob.current = started.id;
+      for (let attempt = 0; attempt < 240; attempt++) {
+        const job = await json<RenderJob>(token, `/jobs/${started.id}`, {
+          signal: work.signal,
+        });
+        if (work.signal.aborted) return;
+        if (job.state === "succeeded" && job.pageCount) {
+          activeJob.current = null;
+          setResult({ id: job.id, pages: job.pageCount });
+          setStatus(
+            `${job.pageCount} ${job.pageCount === 1 ? "page" : "pages"} ready`,
+          );
+          return;
+        }
+        if (job.state === "failed" || job.state === "cancelled")
+          throw new Error(
+            "The render did not complete. Adjust the note or try again.",
+          );
+        setStatus(
+          job.state === "queued"
+            ? "Waiting for the renderer…"
+            : "Rendering pages…",
+        );
+        await new Promise((resolve) => window.setTimeout(resolve, 300));
+      }
+      throw new Error("The render timed out. Try again.");
+    } catch (reason) {
+      if (!work.signal.aborted) {
+        setStatus("");
+        setError((reason as Error).message);
+      }
+    } finally {
+      if (current.current === work) current.current = null;
+    }
+  }
+
+  async function download() {
+    if (!result) return;
+    const snapshot = result.id;
+    const revision = draft;
+    try {
+      const pdf = await request(token, `/jobs/${snapshot}/pdf`).then(
+        (response) => response.blob(),
+      );
+      if (latest.current?.id !== snapshot) return;
+      const name = revision.title
+        .trim()
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 80);
+      saveFile(pdf, (name || "handwriting") + ".pdf");
+    } catch (reason) {
+      if (latest.current?.id === snapshot) setError((reason as Error).message);
+    }
+  }
+  const latest = useRef(result);
+  latest.current = result;
+  const busy = status !== "" && !result;
+
   return (
-    <main>
-      <h1>Handwriting Platform</h1>
-      <p>Development bootstrap · M0</p>
-      <p>
-        PDF generation is coming in M1. No uploads or exports are available yet.
-      </p>
-    </main>
+    <>
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            h
+          </span>
+          <div>
+            <span className="brand-name">Handwriting</span>
+            <span className="brand-sub">PRIVATE WORKSPACE</span>
+          </div>
+        </div>
+        {token ? (
+          <button
+            className="quiet"
+            onClick={() => {
+              resetRender();
+              setToken("");
+              setProfiles([]);
+              setProfileId("");
+              setRemember(false);
+              setDraft(emptyDraft);
+            }}
+          >
+            Lock workspace
+          </button>
+        ) : (
+          <form
+            className="access"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setToken(entry.trim());
+              setEntry("");
+              setError("");
+            }}
+          >
+            <label htmlFor="token">Local access token</label>
+            <input
+              id="token"
+              type="password"
+              autoComplete="off"
+              value={entry}
+              onChange={(event) => setEntry(event.target.value)}
+              required
+            />
+            <button className="quiet" type="submit">
+              Unlock workspace
+            </button>
+          </form>
+        )}
+      </header>
+      <main className="studio">
+        <div className="masthead">
+          <div>
+            <h1>
+              Write it by hand<span>.</span>
+            </h1>
+            <p>Turn a note into printable handwriting.</p>
+          </div>
+          <button className="quiet" onClick={() => edit(emptyDraft)}>
+            Load demo
+          </button>
+        </div>
+        <div className="workspace">
+          <form className="panel editor-panel" onSubmit={generate}>
+            <div className="panel-heading">
+              <h2>Notebook</h2>
+              <label className="file-button">
+                Import UTF-8 text
+                <input
+                  type="file"
+                  accept=".txt,text/plain"
+                  onChange={(event) => {
+                    void importText(event.currentTarget.files?.[0]);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            <label className="field title-field">
+              Note title
+              <input
+                maxLength={120}
+                value={draft.title}
+                onChange={(event) =>
+                  edit({ ...draft, title: event.target.value })
+                }
+              />
+            </label>
+            <label className="field text-field">
+              Note text
+              <textarea
+                ref={editor}
+                maxLength={maxText}
+                value={draft.text}
+                onChange={(event) =>
+                  edit({ ...draft, text: event.target.value })
+                }
+              />
+            </label>
+            <div className="editor-tools">
+              <span>{wordCount.toLocaleString()} words</span>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => {
+                  const at =
+                    editor.current?.selectionStart ?? draft.text.length;
+                  if (draft.text.length + pageMarker.length <= maxText)
+                    edit({
+                      ...draft,
+                      text:
+                        draft.text.slice(0, at) +
+                        pageMarker +
+                        draft.text.slice(at),
+                    });
+                }}
+              >
+                Insert page break
+              </button>
+            </div>
+            <div className="controls">
+              <label className="field">
+                Handwriting
+                <select
+                  value={profileId}
+                  onChange={(event) => {
+                    resetRender();
+                    setProfileId(event.target.value);
+                  }}
+                >
+                  <option value="">Kalam · licensed demo</option>
+                  {profiles
+                    .filter((profile) => profile.state === "ready")
+                    .map((profile) => (
+                      <option value={profile.id} key={profile.id}>
+                        {profile.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="field">
+                Paper
+                <select
+                  value={ruling}
+                  onChange={(event) => {
+                    resetRender();
+                    setRuling(event.target.value);
+                  }}
+                >
+                  <option value="ruled">Ruled A4</option>
+                  <option value="plain">Plain A4</option>
+                </select>
+              </label>
+              <label className="field">
+                Ink
+                <select
+                  value={ink}
+                  onChange={(event) => {
+                    resetRender();
+                    setInk(event.target.value);
+                  }}
+                >
+                  <option value="#182536">Midnight</option>
+                  <option value="#17574f">Pine green</option>
+                  <option value="#243c61">Blue ink</option>
+                  <option value="#853c43">Burgundy</option>
+                </select>
+              </label>
+              <label className="field">
+                Size (pt)
+                <input
+                  type="number"
+                  min={6}
+                  max={72}
+                  value={fontSize}
+                  onChange={(event) => {
+                    resetRender();
+                    setFontSize(Number(event.target.value));
+                  }}
+                />
+              </label>
+              <label className="field">
+                Margin (mm)
+                <input
+                  type="number"
+                  min={5}
+                  max={50}
+                  value={margin}
+                  onChange={(event) => {
+                    resetRender();
+                    setMargin(Number(event.target.value));
+                  }}
+                />
+              </label>
+              <label className="field">
+                Line spacing
+                <input
+                  type="number"
+                  min={1}
+                  max={3}
+                  step={0.05}
+                  value={spacing}
+                  onChange={(event) => {
+                    resetRender();
+                    setSpacing(Number(event.target.value));
+                  }}
+                />
+              </label>
+              <label className="field variation">
+                Natural variation{" "}
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={variation}
+                  onChange={(event) => {
+                    resetRender();
+                    setVariation(Number(event.target.value));
+                  }}
+                />
+              </label>
+            </div>
+            <label className="remember">
+              <input
+                type="checkbox"
+                checked={remember}
+                onChange={(event) => setRemember(event.target.checked)}
+              />{" "}
+              Keep draft in this tab after reload
+            </label>
+            <div className="render-action">
+              <button
+                type="submit"
+                className="primary"
+                disabled={!canRender || busy}
+              >
+                Generate preview
+              </button>
+              {busy && (
+                <button className="quiet" type="button" onClick={resetRender}>
+                  Cancel render
+                </button>
+              )}
+            </div>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+          </form>
+          <section
+            className="panel preview-panel"
+            aria-labelledby="paper-preview"
+          >
+            <div className="panel-heading">
+              <div>
+                <h2 id="paper-preview">Print preview</h2>
+                <p role="status">{status || "A4 · 210 × 297 mm"}</p>
+              </div>
+              <button
+                className="quiet"
+                onClick={() => void download()}
+                disabled={!result}
+              >
+                Download PDF
+              </button>
+            </div>
+            <div className="preview-tools">
+              <button
+                className="icon-button"
+                aria-label="Previous page"
+                disabled={!result || page <= 1}
+                onClick={() => setPage(page - 1)}
+              >
+                ‹
+              </button>
+              <span>{result ? `${page} / ${result.pages}` : "— / —"}</span>
+              <button
+                className="icon-button"
+                aria-label="Next page"
+                disabled={!result || page >= result.pages}
+                onClick={() => setPage(page + 1)}
+              >
+                ›
+              </button>
+              <label>
+                Zoom{" "}
+                <select
+                  value={zoom}
+                  onChange={(event) => setZoom(Number(event.target.value))}
+                >
+                  <option value={75}>75%</option>
+                  <option value={100}>Fit</option>
+                  <option value={125}>125%</option>
+                </select>
+              </label>
+            </div>
+            <div className="paper-stage">
+              <div
+                className={`paper ${result ? "" : "paper-empty"}`}
+                style={{ width: `${zoom}%` }}
+              >
+                {result ? (
+                  <PageImage
+                    key={result.id + ":" + page}
+                    token={token}
+                    id={result.id}
+                    page={page}
+                  />
+                ) : (
+                  <p>
+                    {token
+                      ? "Generate a preview to see your rendered pages."
+                      : "Unlock to preview and export your note."}
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </>
   );
 }
