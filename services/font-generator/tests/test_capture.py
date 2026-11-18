@@ -349,3 +349,37 @@ def test_generated_font_renders_three_pages_with_opt_in_alternates(tmp_path):
     )
     assert rejected.returncode == 2 and "Latin OpenType salt" in rejected.stderr
     assert not (tmp_path / "rejected.pdf").exists()
+
+
+def test_blue_ink_ignores_neutral_edge_marks_but_keeps_clipping_checks(tmp_path):
+    from PIL import Image, ImageDraw
+    from font_generator.template import PIXELS_PER_MM, definition
+
+    sheet = tmp_path / "sheet"
+    assert cli("template", sheet).returncode == 0
+    with Image.open(sheet / "template.png") as template:
+        image = template.convert("RGB")
+    draw = ImageDraw.Draw(image)
+    blue = (38, 38, 92)
+    for cell in definition()["cells"][:3]:
+        x, y, right, _ = (round(n * PIXELS_PER_MM) for n in cell["sampleMm"])
+        draw.rectangle((x, y + 20, x + 4, y + 26), fill=(90, 90, 90))
+        if cell["character"] == "a":
+            draw.rectangle((x + 25, y + 30, x + 34, y + 67), fill=blue)
+            draw.ellipse((x + 26, y + 17, x + 31, y + 22), fill=blue)
+        elif cell["character"] == "b":
+            draw.rectangle((right - 5, y + 30, right + 2, y + 67), fill=blue)
+        else:
+            draw.rectangle((x + 25, y + 30, x + 34, y + 67), fill=(28, 28, 28))
+
+    source = tmp_path / "color-sheet.png"
+    image.save(source)
+    report = tmp_path / "color-report.json"
+    assert cli("capture", source, report).returncode == 0
+    cells = {
+        cell["character"]: cell for cell in json.loads(report.read_text())["cells"]
+    }
+    assert cells["a"]["confidence"] == "clear"
+    assert len(cells["a"]["paths"]) == 2
+    assert cells["b"]["warnings"] == ["ink-at-cell-edge"]
+    assert cells["c"]["warnings"] == ["ink-at-cell-edge"]

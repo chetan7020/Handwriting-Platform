@@ -101,3 +101,21 @@ Ruff passed. The test command above passed all 9 tests with the renderer,
 qpdf and Poppler on PATH. `npm run lint`, `npm run typecheck` and `npm test`
 passed with 36 JavaScript and TypeScript tests. The artifacts were synthetic
 and temporary. The original user capture still needs a local retry.
+
+## Blue ink under uneven lighting
+
+The grayscale foreground mask can include neutral paper and print artifacts.
+When a cell contains enough blue evidence, the extractor now retains whole
+connected components with blue support before tracing and checking crop
+boundaries. Whole components preserve less saturated edges. Cells without
+strong blue evidence use the grayscale path. Clipping checks still apply to
+retained components. Mixed pen colors within one letter remain unverified.
+
+The regression in `services/font-generator/tests/test_capture.py` failed
+before the fix because a neutral edge mark flagged an otherwise clear blue
+glyph. It now verifies that the blue glyph and its disconnected dot survive,
+a clipped blue stroke still needs review, and a black-ink cell still uses
+the grayscale checks. Ruff and all 10 Python tests passed with the renderer,
+qpdf and Poppler enabled. An owner-approved phone JPEG was checked privately
+through capture, TTF build, PDF export and previews. The capture image,
+outlines, font and rendered files were kept outside Git.
