@@ -77,3 +77,34 @@ export function saveFile(blob: Blob, name: string) {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export async function verifiedPdf(
+  response: Response,
+  expected: string | undefined,
+) {
+  if (!expected || !/^[0-9a-f]{64}$/.test(expected)) {
+    throw new Error("The render did not provide a PDF checksum.");
+  }
+  if (!crypto.subtle)
+    throw new Error(
+      "PDF verification requires a trusted local or HTTPS origin.",
+    );
+  const limit = 32 * 1024 * 1024;
+  if (Number(response.headers.get("content-length")) > limit) {
+    throw new Error("The PDF exceeds the download limit.");
+  }
+  const bytes = await response.arrayBuffer();
+  if (bytes.byteLength > limit)
+    throw new Error("The PDF exceeds the download limit.");
+  const signature = new TextDecoder().decode(bytes.slice(0, 5));
+  if (signature !== "%PDF-") throw new Error("The export is not a valid PDF.");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const hex = Array.from(digest, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  if (hex !== expected)
+    throw new Error(
+      "The PDF does not match this preview. Generate the preview again.",
+    );
+  return new Blob([bytes], { type: "application/pdf" });
+}

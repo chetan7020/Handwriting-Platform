@@ -61,8 +61,26 @@ try {
       .fill(process.env.HANDWRITING_TEST_ALICE);
     await page.getByRole("button", { name: "Unlock workspace" }).click();
   };
+  await page.getByLabel("Local access token").fill("incorrect_".repeat(4));
+  await page.getByRole("button", { name: "Unlock workspace" }).click();
+  await page.getByText(/access token was rejected/).waitFor();
+  assert.ok(
+    await page.getByRole("button", { name: "Generate preview" }).isDisabled(),
+  );
   await unlock();
+  await page.getByLabel("Paper color").selectOption("#fffdf7");
+  await page.getByLabel("Margin guide").check();
+  await page.getByLabel("Page numbers").check();
+  await page.getByLabel("Variation seed").fill("123");
+  const submitted = page.waitForRequest((request) =>
+    request.url().endsWith("/v1/render-jobs"),
+  );
   await page.getByRole("button", { name: "Generate preview" }).click();
+  const { style } = (await submitted).postDataJSON();
+  assert.equal(style.paperColor, "#fffdf7");
+  assert.equal(style.marginLine, true);
+  assert.equal(style.pageNumbers, true);
+  assert.equal(style.seed, 123);
   await page
     .getByRole("img", { name: "Rendered page 1" })
     .waitFor({ timeout: 90_000 });

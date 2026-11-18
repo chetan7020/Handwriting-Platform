@@ -22,3 +22,22 @@ and downloads use the same successful job.
 against the old scaffold. Both pass with the editor, including invalid text
 import, two-page navigation, and stale-preview invalidation. The workspace
 version and test dependencies share one React runtime. The web build passed.
+
+## Release follow-up
+
+Unlock now waits for the owner-scoped profile request to succeed. An invalid
+token leaves rendering locked. Paper controls expose the renderer's white or
+ivory background, margin guide, page numbers and variation seed. A draft edit
+or a later import invalidates any pending file read, so the earlier result
+cannot replace the current note.
+
+An interrupted render request can be retried using the original document
+revision and idempotency key for that unchanged draft. A terminal render or
+an edited draft starts a new request. The browser verifies the downloaded
+PDF's signature and SHA-256 against the selected successful render before
+saving it. This verification uses a trusted browser origin, such as loopback
+or HTTPS.
+
+Focused tests first reproduced incorrect unlock, missing print controls,
+out-of-order file imports, duplicate retry requests and missing checksum
+verification. All passed after implementation.
