@@ -15,6 +15,7 @@
     "@nestjs/testing": "11.2.10",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "supertest": "7.1.4"
+    "supertest": "7.1.4",
+    "@handwriting/backend": "0.0.0"
   }
 }

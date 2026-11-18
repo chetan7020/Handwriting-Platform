@@ -1,5 +1,8 @@
 import { Worker } from "bullmq";
+import { startRendererWorker } from "./render.js";
 import { processJob } from "./worker.js";
+const closeRenderer =
+  process.env.HANDWRITING_M4 === "1" ? await startRendererWorker() : undefined;
 const worker = new Worker(
   "bootstrap",
   (job) => processJob(job.name, job.data),
@@ -17,7 +20,7 @@ worker.on("failed", (job, error) =>
 );
 for (const signal of ["SIGINT", "SIGTERM"])
   process.once(signal, () => {
-    void worker.close();
+    void Promise.all([worker.close(), closeRenderer?.()]);
   });
 await worker.waitUntilReady();
 console.log("M0 worker ready on bootstrap queue");
