@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -131,6 +132,15 @@ export function App() {
   const [unlocking, setUnlocking] = useState(false);
   const authentication = useRef<AbortController | null>(null);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const cacheProfile = useCallback(
+    (profile: Profile) =>
+      setProfiles((items) =>
+        items.some((item) => item.id === profile.id)
+          ? items.map((item) => (item.id === profile.id ? profile : item))
+          : [profile, ...items],
+      ),
+    [],
+  );
   const [profileId, setProfileId] = useState("");
   const [ink, setInk] = useState("#182536");
   const [ruling, setRuling] = useState("ruled");
@@ -785,15 +795,7 @@ export function App() {
           <CapturePanel
             token={token}
             profiles={profiles}
-            onProfile={(profile) =>
-              setProfiles((items) =>
-                items.some((item) => item.id === profile.id)
-                  ? items.map((item) =>
-                      item.id === profile.id ? profile : item,
-                    )
-                  : [profile, ...items],
-              )
-            }
+            onProfile={cacheProfile}
             onUse={(profile) => {
               resetRender();
               setProfileId(profile.id);
