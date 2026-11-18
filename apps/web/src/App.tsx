@@ -34,7 +34,47 @@ type RenderJob = {
   pageCount?: number;
   missingGlyphs?: string[];
   pdfSha256?: string;
+  error?: string;
 };
+
+const renderFailureMessages = new Map([
+  [
+    "invalid_font",
+    "The saved handwriting font could not be verified. Try another profile or Kalam.",
+  ],
+  [
+    "capture_runtime_unavailable",
+    "The captured-font renderer is unavailable. Restart the local workspace or try Kalam.",
+  ],
+  [
+    "invalid_render_input",
+    "The renderer rejected this note, font, or page setup. Try Kalam to check whether the handwriting profile is involved.",
+  ],
+  [
+    "invalid_document",
+    "The saved note could not be loaded. Generate the preview again.",
+  ],
+  [
+    "resource_limit",
+    "The render exceeded a processing limit. Try a shorter note.",
+  ],
+  ["invalid_artifact", "The preview could not be verified. Generate it again."],
+  ["render_failed", "The render did not complete. Try again."],
+  [
+    "worker_failed",
+    "The render worker stopped before finishing. Restart the local workspace and try again.",
+  ],
+]);
+
+function renderFailure(job: RenderJob, id: string) {
+  if (job.state === "cancelled") return "The render was cancelled.";
+  const message = job.error && renderFailureMessages.get(job.error);
+  const reference = /^[a-z0-9-]{1,64}$/i.test(id)
+    ? ` Render reference: ${id}.`
+    : "";
+  if (message) return `${message} Error: ${job.error}.${reference}`;
+  return `The render did not complete. Adjust the note or try again.${reference}`;
+}
 
 function restoreDraft() {
   try {
@@ -343,9 +383,7 @@ export function App() {
         if (job.state === "failed" || job.state === "cancelled") {
           activeJob.current = null;
           retry.current = null;
-          throw new Error(
-            "The render did not complete. Adjust the note or try again.",
-          );
+          throw new Error(renderFailure(job, started.id));
         }
         setStatus(
           job.state === "queued"

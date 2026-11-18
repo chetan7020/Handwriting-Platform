@@ -148,6 +148,41 @@ it("submits paper, guides, page numbers and the selected render seed", async () 
   );
 });
 
+it("shows the safe job reference for a failed captured-font render", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/v1/profiles") {
+        return Response.json([
+          { id: "synthetic-profile", name: "Sample profile", state: "ready" },
+        ]);
+      }
+      if (path === "/v1/documents") return Response.json({ id: "doc" });
+      if (path === "/v1/render-jobs")
+        return Response.json({ id: "render-ref" });
+      return Response.json({
+        id: "render-ref",
+        state: "failed",
+        error: "invalid_font",
+      });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("option", { name: "Sample profile" });
+  fireEvent.change(screen.getByLabelText("Handwriting"), {
+    target: { value: "synthetic-profile" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  const message = (await screen.findByRole("alert")).textContent;
+  expect(message).toContain("saved handwriting font");
+  expect(message).toContain("render-ref");
+  expect(message).toContain("invalid_font");
+});
+
 it("keeps edits and newer imports when an older file read finishes late", async () => {
   render(<App />);
   const text = screen.getByLabelText("Note text") as HTMLTextAreaElement;

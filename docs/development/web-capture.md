@@ -45,3 +45,25 @@ The run wrote the synthetic PDFs and screenshots under `artifacts/web-final/`.
 All 20 Node tests, 7 Rust tests and 7 Python tests passed. The local profile
 test separately verified cross-owner denial and isolated rendering with the
 selected font. Node lint, type checking, formatting and workspace builds passed.
+
+## Numbered preview with an incomplete captured font
+
+A ready profile can legitimately lack a digit. A synthetic sheet with digit
+`1` omitted produced a 75/76 profile. With page numbering enabled, the original
+renderer exited with `page numbers require a font containing ASCII digits`
+for a 39-word note. This explains one reproducible path for the generic render
+message. The Windows report's exact job error and options remain unverified.
+
+The renderer uses the bundled Kalam face for page numbers when the selected
+font lacks any digit. The selected handwriting profile still renders the note.
+The workspace reports allowlisted render errors and a job reference.
+
+`HANDWRITING_RENDERER=engine/renderer/target/release/renderer
+services/font-generator/.venv/bin/pytest -q services/font-generator/tests`
+passed all 10 tests with qpdf and Poppler on PATH. The new test checked the PDF,
+the embedded captured font, unchanged extracted text, and a nonblank raster
+footer matching a Kalam reference. The Rust suite passed all seven tests.
+Node lint, typecheck, 37 tests and the workspace build passed. A separate
+Chromium run using the local trial startup, rebuilt isolation image, and the
+75/76 profile successfully generated the numbered preview and downloaded a
+qpdf-validated PDF. Only synthetic local artifacts were generated.

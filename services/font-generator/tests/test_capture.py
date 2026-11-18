@@ -349,3 +349,82 @@ def test_generated_font_renders_three_pages_with_opt_in_alternates(tmp_path):
     )
     assert rejected.returncode == 2 and "Latin OpenType salt" in rejected.stderr
     assert not (tmp_path / "rejected.pdf").exists()
+
+
+def test_captured_font_missing_a_digit_renders_numbered_preview(tmp_path):
+    import os
+    from pathlib import Path
+
+    from fontTools.ttLib import TTFont
+    from PIL import Image, ImageChops
+
+    path = os.environ.get("HANDWRITING_RENDERER")
+    if not path:
+        pytest.skip("set HANDWRITING_RENDERER to run the numbered PDF integration")
+    renderer = Path(path).resolve()
+    sheet = tmp_path / "sheet"
+    assert cli("template", sheet).returncode == 0
+    image = tmp_path / "partial.png"
+    filled_sheet(sheet, image, omit="1")
+    report = tmp_path / "report.json"
+    assert cli("capture", image, report).returncode == 0
+    font = tmp_path / "captured.ttf"
+    assert cli("build", report, font, "--name", "Partial Capture").returncode == 0
+    with TTFont(font) as captured:
+        assert ord("1") not in captured.getBestCmap()
+
+    note = (
+        "This morning I left a short note by the window. "
+        "Please check the garden before lunch and bring the small blue notebook. "
+        "There is a spare pen near the door if you need to write anything down before dinner."
+    )
+    assert len(note.split()) == 39
+    document = tmp_path / "note.json"
+    document.write_text(
+        json.dumps({"version": 1, "blocks": [{"type": "paragraph", "text": note}]})
+    )
+    style = tmp_path / "style.json"
+    style.write_text(json.dumps({"version": 1, "pageNumbers": True}))
+    pdf = tmp_path / "note.pdf"
+    layout = tmp_path / "layout.json"
+    rendered = subprocess.run(
+        [renderer, "render", document, style, font, pdf, layout],
+        capture_output=True,
+        text=True,
+    )
+    assert rendered.returncode == 0, rendered.stderr
+    assert json.loads(layout.read_text())["warnings"] == []
+    subprocess.run(["qpdf", "--check", pdf], check=True)
+    fonts = subprocess.check_output(["pdffonts", pdf], text=True)
+    assert "PartialCapture" in fonts
+    extracted = subprocess.check_output(["pdftotext", pdf, "-"], text=True)
+    # The footer is an outlined decoration, so it stays out of text extraction.
+    assert extracted.split() == note.split()
+    repo = Path(__file__).resolve().parents[3]
+    demo_pdf = tmp_path / "demo.pdf"
+    subprocess.run(
+        [
+            renderer,
+            "render",
+            document,
+            style,
+            repo / "fixtures/demo/fonts/Kalam-Regular.ttf",
+            demo_pdf,
+            tmp_path / "demo-layout.json",
+        ],
+        check=True,
+    )
+    preview = repo / "scripts/render_preview.py"
+    footers = []
+    for export in (pdf, demo_pdf):
+        output = tmp_path / (export.stem + "-preview")
+        subprocess.run([sys.executable, preview, export, output], check=True)
+        with Image.open(output / "page-1.png") as page:
+            footers.append(page.convert("RGB").crop((750, 1217, 910, 1287)))
+    assert ImageChops.difference(*footers).getbbox() is None
+    assert (
+        ImageChops.difference(
+            footers[0], Image.new("RGB", footers[0].size, "white")
+        ).getbbox()
+        is not None
+    )
