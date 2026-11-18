@@ -60,7 +60,7 @@ async function poll(read, complete, timeout = 15_000) {
   do {
     const value = await read();
     if (complete(value)) return value;
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   } while (Date.now() < deadline);
   assert.fail("local integration condition timed out");
 }

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import type { CanonicalDocument } from "@handwriting/document-schema";
 import type { Style } from "@handwriting/style-schema";
 
@@ -68,6 +68,8 @@ export type ProfileRecord = {
 };
 export type FontReference = { id: string; key: string; sha256: string };
 
+export class QueueCapacityError extends Error {}
+
 export class Database {
   #pool: Pool;
 
@@ -106,6 +108,15 @@ export class Database {
           created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
           UNIQUE(owner,id), FOREIGN KEY (owner,previous_id) REFERENCES m4_capture_profiles(owner,id)
         );
+        CREATE TABLE IF NOT EXISTS m6_capture_uploads (
+          id uuid PRIMARY KEY, owner text NOT NULL, name text NOT NULL,
+          previous_id uuid, characters text,
+          expires_at timestamptz NOT NULL DEFAULT (now() + interval '10 minutes'),
+          FOREIGN KEY (owner,previous_id) REFERENCES m4_capture_profiles(owner,id)
+        );
+        CREATE INDEX IF NOT EXISTS m6_capture_upload_expiry ON m6_capture_uploads (expires_at);
+        CREATE INDEX IF NOT EXISTS m6_capture_owner_active ON m4_capture_profiles (owner) WHERE state IN ('queued','running');
+        CREATE INDEX IF NOT EXISTS m6_render_owner_active ON m4_render_jobs (owner) WHERE state IN ('queued','running');
         CREATE INDEX IF NOT EXISTS m4_capture_pending ON m4_capture_profiles (created_at) WHERE state='queued';
         CREATE TABLE IF NOT EXISTS m4_capture_attempts (
           id uuid PRIMARY KEY, profile_id uuid NOT NULL REFERENCES m4_capture_profiles(id),
@@ -118,6 +129,28 @@ export class Database {
         );
       `);
       await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async withOwner<T>(
+    owner: string,
+    transaction: (client: PoolClient) => Promise<T>,
+  ) {
+    const client = await this.#pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT pg_advisory_xact_lock(14121705, hashtext($1))",
+        [owner],
+      );
+      const result = await transaction(client);
+      await client.query("COMMIT");
+      return result;
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -174,37 +207,81 @@ export class Database {
         profile: font ?? "kalam-regular/v1",
       }),
     );
-    const { rows } = await this.#pool.query<JobRecord>(
-      `INSERT INTO m4_render_jobs (id,owner,document_id,idem,fingerprint,style,font,state)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'queued')
-       ON CONFLICT (owner,idem) DO NOTHING RETURNING *`,
-      [randomUUID(), owner, doc.id, idem, fingerprint, style, font],
-    );
-    const job =
-      rows[0] ??
-      (
-        await this.#pool.query<JobRecord>(
+    return this.withOwner(owner, async (client) => {
+      const existing = (
+        await client.query<JobRecord>(
           "SELECT * FROM m4_render_jobs WHERE owner=$1 AND idem=$2",
           [owner, idem],
         )
       ).rows[0];
-    return job.fingerprint === fingerprint ? job : undefined;
+      if (existing)
+        return existing.fingerprint === fingerprint ? existing : undefined;
+      const pending = (
+        await client.query<{ count: number }>(
+          "SELECT count(*)::int FROM m4_render_jobs WHERE owner=$1 AND state IN ('queued','running')",
+          [owner],
+        )
+      ).rows[0].count;
+      if (pending >= 8) throw new QueueCapacityError();
+      return (
+        await client.query<JobRecord>(
+          `INSERT INTO m4_render_jobs (id,owner,document_id,idem,fingerprint,style,font,state)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'queued') RETURNING *`,
+          [randomUUID(), owner, doc.id, idem, fingerprint, style, font],
+        )
+      ).rows[0];
+    });
   }
 
-  async createProfile(
+  async reserveCapture(
     id: string,
     owner: string,
     name: string,
     previous: string | null,
     characters: string | null,
   ) {
+    await this.withOwner(owner, async (client) => {
+      const pending = (
+        await client.query<{ count: number }>(
+          `SELECT ((SELECT count(*) FROM m4_capture_profiles WHERE owner=$1 AND state IN ('queued','running'))
+          + (SELECT count(*) FROM m6_capture_uploads WHERE owner=$1 AND expires_at > now()))::int AS count`,
+          [owner],
+        )
+      ).rows[0].count;
+      if (pending >= 3) throw new QueueCapacityError();
+      await client.query(
+        "INSERT INTO m6_capture_uploads (id,owner,name,previous_id,characters) VALUES ($1,$2,$3,$4,$5)",
+        [id, owner, name, previous, characters],
+      );
+    });
+  }
+
+  async activateCapture(owner: string, id: string) {
     return (
       await this.#pool.query<ProfileRecord>(
-        `INSERT INTO m4_capture_profiles (id,owner,name,previous_id,characters,state)
-       VALUES ($1,$2,$3,$4,$5,'queued') RETURNING *`,
-        [id, owner, name, previous, characters],
+        `WITH reservation AS (
+         DELETE FROM m6_capture_uploads WHERE owner=$1 AND id=$2 AND expires_at > now()
+         RETURNING id,owner,name,previous_id,characters
+       ) INSERT INTO m4_capture_profiles (id,owner,name,previous_id,characters,state)
+         SELECT id,owner,name,previous_id,characters,'queued' FROM reservation RETURNING *`,
+        [owner, id],
       )
     ).rows[0];
+  }
+
+  async expiredUploads() {
+    return (
+      await this.#pool.query<{ id: string }>(
+        "SELECT id FROM m6_capture_uploads WHERE expires_at <= now() ORDER BY expires_at LIMIT 20",
+      )
+    ).rows.map(({ id }) => id);
+  }
+
+  async clearExpiredUpload(id: string) {
+    await this.#pool.query(
+      "DELETE FROM m6_capture_uploads WHERE id=$1 AND expires_at <= now()",
+      [id],
+    );
   }
 
   async profile(owner: string, id: string) {

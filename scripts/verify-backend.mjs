@@ -42,6 +42,16 @@ const docInput = {
   },
 };
 await call("POST", "/v1/documents", null, 401, docInput);
+const denied = await fetch(base + "/v1/documents", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: "{malformed-private-body",
+});
+assert.equal(denied.status, 401);
+assert.equal(denied.headers.get("cache-control"), "no-store");
+assert.equal(denied.headers.get("x-content-type-options"), "nosniff");
+assert.deepEqual(await denied.json(), { code: "unauthorized" });
+
 await call("POST", "/v1/documents", alice, 400, {
   ...docInput,
   ownerId: "bob",

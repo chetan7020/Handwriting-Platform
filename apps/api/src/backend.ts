@@ -1,4 +1,4 @@
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import {
@@ -22,14 +22,13 @@ import {
   Post,
   ServiceUnavailableException,
   StreamableFile,
-  UnauthorizedException,
   type DynamicModule,
 } from "@nestjs/common";
 import {
   Database,
+  QueueCapacityError,
   captureEnabled,
   documentSchema,
-  sha256,
   storageFromEnvironment,
   styleSchema,
   z,
@@ -38,9 +37,10 @@ import {
   type ObjectStore,
 } from "@handwriting/backend";
 
+import { Owner } from "./access.js";
+
 const DATABASE = Symbol("database");
 const OBJECTS = Symbol("objects");
-const OWNERS = Symbol("owners");
 const validText = (value: string) =>
   !value.includes("\0") && !/\p{Surrogate}/u.test(value);
 const documentInput = z
@@ -66,7 +66,13 @@ export class PrivateErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<{
       status(code: number): { json(body: { code: string }): void };
+      setHeader(name: string, value: number): void;
     }>();
+    if (error instanceof QueueCapacityError) {
+      response.setHeader("Retry-After", 15);
+      response.status(429).json({ code: "queue_full" });
+      return;
+    }
     const status =
       error instanceof HttpException
         ? error.getStatus()
@@ -144,68 +150,25 @@ function publicProfile(profile: ProfileRecord) {
   };
 }
 
-class Owners {
-  private readonly entries: Array<{ id: string; hash: Buffer }>;
-
-  constructor(config: string) {
-    const owners = z
-      .record(
-        z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
-        z.string().min(32).max(256),
-      )
-      .parse(JSON.parse(config));
-    this.entries = Object.entries(owners).map(([id, token]) => ({
-      id,
-      hash: Buffer.from(sha256(token), "hex"),
-    }));
-    if (
-      !this.entries.length ||
-      new Set(Object.values(owners)).size !== this.entries.length
-    ) {
-      throw new Error(
-        "Configure at least one owner and distinct local access tokens",
-      );
-    }
-  }
-
-  resolve(header: string | undefined) {
-    const token = header?.match(/^Bearer ([A-Za-z0-9_-]{32,256})$/)?.[1];
-    if (token) {
-      const digest = Buffer.from(sha256(token), "hex");
-      const owner = this.entries.find(({ hash }) =>
-        timingSafeEqual(hash, digest),
-      );
-      if (owner) return owner.id;
-    }
-    throw new UnauthorizedException({ code: "unauthorized" });
-  }
-}
-
 @Controller("v1")
 class BackendController {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Inject(OBJECTS) private readonly objects: ObjectStore,
-    @Inject(OWNERS) private readonly owners: Owners,
   ) {}
 
   @Post("documents")
-  async create(
-    @Headers("authorization") header: string | undefined,
-    @Body() body: unknown,
-  ) {
-    const owner = this.owners.resolve(header);
+  async create(@Owner() owner: string, @Body() body: unknown) {
     const input = validate(documentInput, body);
     return this.db.createDocument(owner, input.title, input.document);
   }
 
   @Post("documents/text")
   async createText(
-    @Headers("authorization") header: string | undefined,
+    @Owner() owner: string,
     @Headers("x-document-title") title: string | undefined,
     @Body() body: unknown,
   ) {
-    const owner = this.owners.resolve(header);
     if (!Buffer.isBuffer(body))
       throw new BadRequestException({ code: "invalid_input" });
     let text: string;
@@ -223,11 +186,10 @@ class BackendController {
 
   @Post("documents/:id/revisions")
   async revise(
-    @Headers("authorization") header: string | undefined,
+    @Owner() owner: string,
     @Param("id") id: string,
     @Body() body: unknown,
   ) {
-    const owner = this.owners.resolve(header);
     const previous = await this.db.document(owner, validate(z.uuid(), id));
     if (!previous) throw new NotFoundException({ code: "not_found" });
     const input = validate(documentInput, body);
@@ -241,11 +203,7 @@ class BackendController {
 
   @Get("documents/:id")
   @Header("Cache-Control", "no-store")
-  async getDocument(
-    @Headers("authorization") header: string | undefined,
-    @Param("id") id: string,
-  ) {
-    const owner = this.owners.resolve(header);
+  async getDocument(@Owner() owner: string, @Param("id") id: string) {
     const doc = await this.db.document(owner, validate(z.uuid(), id));
     if (!doc) throw new NotFoundException({ code: "not_found" });
     return doc;
@@ -253,8 +211,7 @@ class BackendController {
 
   @Get("capture-template")
   @Header("Cache-Control", "no-store")
-  async template(@Headers("authorization") header: string | undefined) {
-    this.owners.resolve(header);
+  async template() {
     this.requireCapture();
     try {
       const path = process.env.HANDWRITING_TEMPLATE_PDF;
@@ -273,32 +230,25 @@ class BackendController {
 
   @Get("profiles")
   @Header("Cache-Control", "no-store")
-  async profiles(@Headers("authorization") header: string | undefined) {
-    const owner = this.owners.resolve(header);
+  async profiles(@Owner() owner: string) {
     if (!captureEnabled()) return [];
     return (await this.db.profiles(owner)).map(publicProfile);
   }
 
   @Get("profiles/:id")
   @Header("Cache-Control", "no-store")
-  async profile(
-    @Headers("authorization") header: string | undefined,
-    @Param("id") id: string,
-  ) {
-    return publicProfile(
-      await this.loadProfile(this.owners.resolve(header), id),
-    );
+  async profile(@Owner() owner: string, @Param("id") id: string) {
+    return publicProfile(await this.loadProfile(owner, id));
   }
 
   @Post("profiles")
   @HttpCode(202)
   async capture(
-    @Headers("authorization") header: string | undefined,
+    @Owner() owner: string,
     @Headers("content-type") media: string | undefined,
     @Headers("x-profile-name") name: string | undefined,
     @Body() body: unknown,
   ) {
-    const owner = this.owners.resolve(header);
     this.requireCapture();
     return this.submitCapture(
       owner,
@@ -316,13 +266,12 @@ class BackendController {
   @Post("profiles/:id/revisions")
   @HttpCode(202)
   async correct(
-    @Headers("authorization") header: string | undefined,
+    @Owner() owner: string,
     @Headers("content-type") media: string | undefined,
     @Headers("x-capture-characters") selection: string | undefined,
     @Param("id") id: string,
     @Body() body: unknown,
   ) {
-    const owner = this.owners.resolve(header);
     const base = await this.loadProfile(owner, id);
     if (!base.profile_key)
       throw new ConflictException({ code: "profile_not_ready" });
@@ -378,25 +327,26 @@ class BackendController {
       throw new BadRequestException({ code: "invalid_capture" });
     }
     const id = randomUUID();
+    await this.db.reserveCapture(id, owner, name, previous, characters);
     await this.objects.write(
       `profiles/${id}/source`,
       body,
       type!,
       AbortSignal.timeout(15_000),
     );
-    return publicProfile(
-      await this.db.createProfile(id, owner, name, previous, characters),
-    );
+    const profile = await this.db.activateCapture(owner, id);
+    if (!profile)
+      throw new ServiceUnavailableException({ code: "capture_unavailable" });
+    return publicProfile(profile);
   }
 
   @Post("render-jobs")
   @HttpCode(202)
   async render(
-    @Headers("authorization") header: string | undefined,
+    @Owner() owner: string,
     @Headers("idempotency-key") key: string | undefined,
     @Body() body: unknown,
   ) {
-    const owner = this.owners.resolve(header);
     const input = validate(jobInput, body);
     if (!key || !keyPattern.test(key) || input.style.stylisticAlternates) {
       throw new BadRequestException({ code: "invalid_input" });
@@ -421,33 +371,21 @@ class BackendController {
 
   @Get("jobs/:id")
   @Header("Cache-Control", "no-store")
-  async status(
-    @Headers("authorization") header: string | undefined,
-    @Param("id") id: string,
-  ) {
-    return publicJob(await this.loadJob(header, id));
+  async status(@Owner() owner: string, @Param("id") id: string) {
+    return publicJob(await this.loadJob(owner, id));
   }
 
   @Delete("jobs/:id")
-  async cancel(
-    @Headers("authorization") header: string | undefined,
-    @Param("id") id: string,
-  ) {
-    const job = await this.db.cancel(
-      this.owners.resolve(header),
-      validate(z.uuid(), id),
-    );
+  async cancel(@Owner() owner: string, @Param("id") id: string) {
+    const job = await this.db.cancel(owner, validate(z.uuid(), id));
     if (!job) throw new NotFoundException({ code: "not_found" });
     return publicJob(job);
   }
 
   @Get("jobs/:id/pdf")
   @Header("Cache-Control", "no-store")
-  async pdf(
-    @Headers("authorization") header: string | undefined,
-    @Param("id") id: string,
-  ) {
-    const { artifacts } = await this.loadJob(header, id);
+  async pdf(@Owner() owner: string, @Param("id") id: string) {
+    const { artifacts } = await this.loadJob(owner, id);
     if (!artifacts) throw new NotFoundException({ code: "not_found" });
     return this.download(
       `${artifacts.prefix}/document.pdf`,
@@ -459,11 +397,11 @@ class BackendController {
   @Get("jobs/:id/preview/:page")
   @Header("Cache-Control", "no-store")
   async preview(
-    @Headers("authorization") header: string | undefined,
+    @Owner() owner: string,
     @Param("id") id: string,
     @Param("page") page: string,
   ) {
-    const { artifacts } = await this.loadJob(header, id);
+    const { artifacts } = await this.loadJob(owner, id);
     if (
       !artifacts ||
       !/^[1-9]\d{0,2}$/.test(page) ||
@@ -477,11 +415,8 @@ class BackendController {
     );
   }
 
-  private async loadJob(header: string | undefined, id: string) {
-    const job = await this.db.job(
-      this.owners.resolve(header),
-      validate(z.uuid(), id),
-    );
+  private async loadJob(owner: string, id: string) {
+    const job = await this.db.job(owner, validate(z.uuid(), id));
     if (!job) throw new NotFoundException({ code: "not_found" });
     return job;
   }
@@ -506,10 +441,7 @@ class BackendController {
 export class BackendModule {
   static async connect(): Promise<DynamicModule> {
     const connection = process.env.DATABASE_URL;
-    const tokens = process.env.HANDWRITING_LOCAL_TOKENS;
-    if (!connection || !tokens)
-      throw new Error("Configure DATABASE_URL and HANDWRITING_LOCAL_TOKENS");
-    const owners = new Owners(tokens);
+    if (!connection) throw new Error("Configure DATABASE_URL");
     const objects = storageFromEnvironment();
     const db = new Database(connection);
     try {
@@ -525,7 +457,6 @@ export class BackendModule {
       providers: [
         { provide: DATABASE, useValue: db },
         { provide: OBJECTS, useValue: objects },
-        { provide: OWNERS, useValue: owners },
         {
           provide: "shutdown",
           useValue: {

@@ -17,6 +17,10 @@ export type Profile = {
 };
 
 const messages: Record<string, string> = {
+  rate_limited:
+    "The workspace is handling too many requests. Wait a moment and try again.",
+  queue_full:
+    "Your pending job limit is reached. Wait for a job to finish and try again.",
   unauthorized:
     "The access token was rejected. Check the token and unlock again.",
   too_large: "This file exceeds the upload limit.",
