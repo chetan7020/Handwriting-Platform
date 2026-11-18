@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import note from "../../../fixtures/demo/sample-note.txt?raw";
-import { json, payload, request, saveFile, type Profile } from "./api";
+import {
+  json,
+  payload,
+  request,
+  saveFile,
+  verifiedPdf,
+  type Profile,
+} from "./api";
 import { CapturePanel } from "./CapturePanel";
 import "./style.css";
 
@@ -19,6 +26,7 @@ type RenderJob = {
   state: string;
   pageCount?: number;
   missingGlyphs?: string[];
+  pdfSha256?: string;
 };
 
 function restoreDraft() {
@@ -120,6 +128,7 @@ export function App() {
     id: string;
     pages: number;
     missingGlyphs: string[];
+    pdfSha256?: string;
   } | null>(null);
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(100);
@@ -286,6 +295,7 @@ export function App() {
           setResult({
             id: job.id,
             pages: job.pageCount,
+            pdfSha256: job.pdfSha256,
             missingGlyphs: job.missingGlyphs ?? [],
           });
           setStatus(
@@ -324,7 +334,7 @@ export function App() {
     const revision = draft;
     try {
       const pdf = await request(token, `/jobs/${snapshot}/pdf`).then(
-        (response) => response.blob(),
+        (response) => verifiedPdf(response, result.pdfSha256),
       );
       if (latest.current?.id !== snapshot) return;
       const name = revision.title
