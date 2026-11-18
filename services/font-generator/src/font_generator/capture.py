@@ -85,7 +85,18 @@ def align(gray):
         or inliers is None
         or any(sum(group) < 3 for group in inliers.reshape(-1, 4))
     ):
-        raise ValueError(f"Could not align the capture reliably. {RECAPTURE}")
+        # Mild paper curl can distort a marker's corners while leaving its
+        # center usable. Check all corners against the center-based fit.
+        centers = source.reshape(4, 4, 2).mean(axis=1)
+        if not cv2.isContourConvex(centers):
+            raise ValueError(f"Could not align the capture reliably. {RECAPTURE}")
+        target_centers = target.reshape(4, 4, 2).mean(axis=1)
+        transform = cv2.getPerspectiveTransform(centers, target_centers)
+        projected = cv2.perspectiveTransform(source[None, :, :], transform)[0]
+        corner_error = np.linalg.norm(projected - target, axis=1)
+        # Keep the fallback within 1.5 mm of every expected marker corner.
+        if not np.all(corner_error <= 1.5 * PIXELS_PER_MM):
+            raise ValueError(f"Could not align the capture reliably. {RECAPTURE}")
     return cv2.warpPerspective(gray, transform, SHEET, borderValue=255)
 
 
