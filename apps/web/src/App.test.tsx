@@ -261,3 +261,17 @@ it("returns the caret to the note after inserting a page break", () => {
   expect(document.activeElement).toBe(text);
   expect(text.selectionStart).toBe(text.value.indexOf("Second"));
 });
+
+it("provides keyboard shortcuts to the notebook and print preview regions", () => {
+  render(<App />);
+  for (const [link, region] of [
+    ["Skip to notebook", "Notebook"],
+    ["Skip to print preview", "Print preview"],
+  ]) {
+    const shortcut = screen.getByRole("link", { name: link });
+    fireEvent.click(shortcut);
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: region }),
+    );
+  }
+});

@@ -468,3 +468,23 @@ input[type="checkbox"] {
   padding: 16px;
   text-align: center;
 }
+
+.skip-links {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+}
+.skip-links a {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-links a:focus {
+  position: relative;
+  clip-path: none;
+  display: inline-block;
+  padding: 10px 14px;
+  background: #fffefa;
+  color: var(--ink);
+}

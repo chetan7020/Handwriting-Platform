@@ -380,6 +380,20 @@ export function App() {
 
   return (
     <>
+      <nav className="skip-links" aria-label="Skip links">
+        <a
+          href="#notebook"
+          onClick={() => document.getElementById("notebook")?.focus()}
+        >
+          Skip to notebook
+        </a>
+        <a
+          href="#print-preview"
+          onClick={() => document.getElementById("print-preview")?.focus()}
+        >
+          Skip to print preview
+        </a>
+      </nav>
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -434,248 +448,257 @@ export function App() {
           </button>
         </div>
         <div className="workspace">
-          <form className="panel editor-panel" onSubmit={generate}>
-            <div className="panel-heading">
-              <h2>Notebook</h2>
-              <label className="file-button">
-                Import UTF-8 text
-                <input
-                  type="file"
-                  accept=".txt,text/plain"
-                  onChange={(event) => {
-                    void importText(event.currentTarget.files?.[0]);
-                    event.currentTarget.value = "";
-                  }}
-                />
-              </label>
-            </div>
-            <label className="field title-field">
-              Note title
-              <input
-                maxLength={120}
-                value={draft.title}
-                onChange={(event) =>
-                  edit({ ...draft, title: event.target.value })
-                }
-              />
-            </label>
-            <label className="field text-field">
-              Note text
-              <textarea
-                ref={editor}
-                maxLength={maxText}
-                value={draft.text}
-                onChange={(event) =>
-                  edit({ ...draft, text: event.target.value })
-                }
-              />
-            </label>
-            <div className="editor-tools">
-              <span>{wordCount.toLocaleString()} words</span>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => {
-                  const at =
-                    editor.current?.selectionStart ?? draft.text.length;
-                  if (draft.text.length + pageMarker.length <= maxText) {
-                    nextCaret.current = at + pageMarker.length;
-                    edit({
-                      ...draft,
-                      text:
-                        draft.text.slice(0, at) +
-                        pageMarker +
-                        draft.text.slice(at),
-                    });
-                  }
-                }}
-              >
-                Insert page break
-              </button>
-            </div>
-            <div className="controls">
-              <label className="field">
-                Handwriting
-                <select
-                  value={profileId}
-                  onChange={(event) => {
-                    resetRender();
-                    setProfileId(event.target.value);
-                  }}
-                >
-                  <option value="">Kalam · licensed demo</option>
-                  {profiles
-                    .filter((profile) => profile.state === "ready")
-                    .map((profile) => (
-                      <option value={profile.id} key={profile.id}>
-                        {profile.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="field">
-                Paper
-                <select
-                  value={ruling}
-                  onChange={(event) => {
-                    resetRender();
-                    setRuling(event.target.value);
-                  }}
-                >
-                  <option value="ruled">Ruled A4</option>
-                  <option value="plain">Plain A4</option>
-                </select>
-              </label>
-              <label className="field">
-                Ink
-                <select
-                  value={ink}
-                  onChange={(event) => {
-                    resetRender();
-                    setInk(event.target.value);
-                  }}
-                >
-                  <option value="#182536">Midnight</option>
-                  <option value="#17574f">Pine green</option>
-                  <option value="#243c61">Blue ink</option>
-                  <option value="#853c43">Burgundy</option>
-                </select>
-              </label>
-              <label className="field">
-                Size (pt)
-                <input
-                  type="number"
-                  min={6}
-                  max={72}
-                  value={fontSize}
-                  onChange={(event) => {
-                    resetRender();
-                    setFontSize(Number(event.target.value));
-                  }}
-                />
-              </label>
-              <label className="field">
-                Margin (mm)
-                <input
-                  type="number"
-                  min={5}
-                  max={50}
-                  value={margin}
-                  onChange={(event) => {
-                    resetRender();
-                    setMargin(Number(event.target.value));
-                  }}
-                />
-              </label>
-              <label className="field">
-                Line spacing
-                <input
-                  type="number"
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  value={spacing}
-                  onChange={(event) => {
-                    resetRender();
-                    setSpacing(Number(event.target.value));
-                  }}
-                />
-              </label>
-              <label className="field">
-                Paper color
-                <select
-                  value={paperColor}
-                  onChange={(event) => {
-                    resetRender();
-                    setPaperColor(event.target.value);
-                  }}
-                >
-                  <option value="#ffffff">White</option>
-                  <option value="#fffdf7">Ivory</option>
-                </select>
-              </label>
-              <label className="field">
-                Variation seed
-                <input
-                  type="number"
-                  min={0}
-                  max={4294967295}
-                  step={1}
-                  value={seed}
-                  onChange={(event) => {
-                    resetRender();
-                    setSeed(Number(event.target.value));
-                  }}
-                />
-              </label>
-              <div className="field paper-marks">
-                <label>
+          <section
+            id="notebook"
+            className="panel editor-panel"
+            aria-labelledby="notebook-heading"
+            tabIndex={-1}
+          >
+            <form onSubmit={generate}>
+              <div className="panel-heading">
+                <h2 id="notebook-heading">Notebook</h2>
+                <label className="file-button">
+                  Import UTF-8 text
                   <input
-                    type="checkbox"
-                    checked={marginLine}
+                    type="file"
+                    accept=".txt,text/plain"
                     onChange={(event) => {
-                      resetRender();
-                      setMarginLine(event.target.checked);
+                      void importText(event.currentTarget.files?.[0]);
+                      event.currentTarget.value = "";
                     }}
-                  />{" "}
-                  Margin guide
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={pageNumbers}
-                    onChange={(event) => {
-                      resetRender();
-                      setPageNumbers(event.target.checked);
-                    }}
-                  />{" "}
-                  Page numbers
+                  />
                 </label>
               </div>
-              <label className="field variation">
-                Natural variation{" "}
+              <label className="field title-field">
+                Note title
                 <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={variation}
-                  onChange={(event) => {
-                    resetRender();
-                    setVariation(Number(event.target.value));
-                  }}
+                  maxLength={120}
+                  value={draft.title}
+                  onChange={(event) =>
+                    edit({ ...draft, title: event.target.value })
+                  }
                 />
               </label>
-            </div>
-            <label className="remember">
-              <input
-                type="checkbox"
-                checked={remember}
-                onChange={(event) => setRemember(event.target.checked)}
-              />{" "}
-              Keep draft in this tab after reload
-            </label>
-            <div className="render-action">
-              <button
-                type="submit"
-                className="primary"
-                disabled={!canRender || busy}
-              >
-                Generate preview
-              </button>
-              {busy && (
-                <button className="quiet" type="button" onClick={resetRender}>
-                  Cancel render
+              <label className="field text-field">
+                Note text
+                <textarea
+                  ref={editor}
+                  maxLength={maxText}
+                  value={draft.text}
+                  onChange={(event) =>
+                    edit({ ...draft, text: event.target.value })
+                  }
+                />
+              </label>
+              <div className="editor-tools">
+                <span>{wordCount.toLocaleString()} words</span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    const at =
+                      editor.current?.selectionStart ?? draft.text.length;
+                    if (draft.text.length + pageMarker.length <= maxText) {
+                      nextCaret.current = at + pageMarker.length;
+                      edit({
+                        ...draft,
+                        text:
+                          draft.text.slice(0, at) +
+                          pageMarker +
+                          draft.text.slice(at),
+                      });
+                    }
+                  }}
+                >
+                  Insert page break
                 </button>
+              </div>
+              <div className="controls">
+                <label className="field">
+                  Handwriting
+                  <select
+                    value={profileId}
+                    onChange={(event) => {
+                      resetRender();
+                      setProfileId(event.target.value);
+                    }}
+                  >
+                    <option value="">Kalam · licensed demo</option>
+                    {profiles
+                      .filter((profile) => profile.state === "ready")
+                      .map((profile) => (
+                        <option value={profile.id} key={profile.id}>
+                          {profile.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="field">
+                  Paper
+                  <select
+                    value={ruling}
+                    onChange={(event) => {
+                      resetRender();
+                      setRuling(event.target.value);
+                    }}
+                  >
+                    <option value="ruled">Ruled A4</option>
+                    <option value="plain">Plain A4</option>
+                  </select>
+                </label>
+                <label className="field">
+                  Ink
+                  <select
+                    value={ink}
+                    onChange={(event) => {
+                      resetRender();
+                      setInk(event.target.value);
+                    }}
+                  >
+                    <option value="#182536">Midnight</option>
+                    <option value="#17574f">Pine green</option>
+                    <option value="#243c61">Blue ink</option>
+                    <option value="#853c43">Burgundy</option>
+                  </select>
+                </label>
+                <label className="field">
+                  Size (pt)
+                  <input
+                    type="number"
+                    min={6}
+                    max={72}
+                    value={fontSize}
+                    onChange={(event) => {
+                      resetRender();
+                      setFontSize(Number(event.target.value));
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  Margin (mm)
+                  <input
+                    type="number"
+                    min={5}
+                    max={50}
+                    value={margin}
+                    onChange={(event) => {
+                      resetRender();
+                      setMargin(Number(event.target.value));
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  Line spacing
+                  <input
+                    type="number"
+                    min={1}
+                    max={3}
+                    step={0.05}
+                    value={spacing}
+                    onChange={(event) => {
+                      resetRender();
+                      setSpacing(Number(event.target.value));
+                    }}
+                  />
+                </label>
+                <label className="field">
+                  Paper color
+                  <select
+                    value={paperColor}
+                    onChange={(event) => {
+                      resetRender();
+                      setPaperColor(event.target.value);
+                    }}
+                  >
+                    <option value="#ffffff">White</option>
+                    <option value="#fffdf7">Ivory</option>
+                  </select>
+                </label>
+                <label className="field">
+                  Variation seed
+                  <input
+                    type="number"
+                    min={0}
+                    max={4294967295}
+                    step={1}
+                    value={seed}
+                    onChange={(event) => {
+                      resetRender();
+                      setSeed(Number(event.target.value));
+                    }}
+                  />
+                </label>
+                <div className="field paper-marks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={marginLine}
+                      onChange={(event) => {
+                        resetRender();
+                        setMarginLine(event.target.checked);
+                      }}
+                    />{" "}
+                    Margin guide
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={pageNumbers}
+                      onChange={(event) => {
+                        resetRender();
+                        setPageNumbers(event.target.checked);
+                      }}
+                    />{" "}
+                    Page numbers
+                  </label>
+                </div>
+                <label className="field variation">
+                  Natural variation{" "}
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={variation}
+                    onChange={(event) => {
+                      resetRender();
+                      setVariation(Number(event.target.value));
+                    }}
+                  />
+                </label>
+              </div>
+              <label className="remember">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(event) => setRemember(event.target.checked)}
+                />{" "}
+                Keep draft in this tab after reload
+              </label>
+              <div className="render-action">
+                <button
+                  type="submit"
+                  className="primary"
+                  disabled={!canRender || busy}
+                >
+                  Generate preview
+                </button>
+                {busy && (
+                  <button className="quiet" type="button" onClick={resetRender}>
+                    Cancel render
+                  </button>
+                )}
+              </div>
+              {error && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
               )}
-            </div>
-            {error && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-          </form>
+            </form>
+          </section>
           <section
+            id="print-preview"
+            tabIndex={-1}
             className="panel preview-panel"
             aria-labelledby="paper-preview"
           >
