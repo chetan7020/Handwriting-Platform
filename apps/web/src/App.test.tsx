@@ -173,3 +173,40 @@ it("keeps edits and newer imports when an older file read finishes late", async 
   await act(async () => finish(bytes("Stale again")));
   expect(text.value).toBe("Latest file");
 });
+
+it("reuses the render request after losing the submission response", async () => {
+  const submissions: [string | null, string][] = [];
+  let documents = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/v1/profiles") return Response.json([]);
+      if (path === "/v1/documents")
+        return Response.json({ id: "doc-" + ++documents });
+      if (path === "/v1/render-jobs") {
+        submissions.push([
+          new Headers(init?.headers).get("idempotency-key"),
+          String(init?.body),
+        ]);
+        if (submissions.length === 1)
+          throw new TypeError("Connection interrupted");
+        return Response.json({ id: "job" });
+      }
+      return Response.json({ id: "job", state: "failed" });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Connection interrupted",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  await waitFor(() => expect(submissions).toHaveLength(2));
+  expect(submissions[1]).toEqual(submissions[0]);
+  expect(documents).toBe(1);
+});
