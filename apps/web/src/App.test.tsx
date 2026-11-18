@@ -210,3 +210,41 @@ it("reuses the render request after losing the submission response", async () =>
   expect(submissions[1]).toEqual(submissions[0]);
   expect(documents).toBe(1);
 });
+
+it("retries a failed preview page without submitting another render", async () => {
+  let previews = 0;
+  let submissions = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/v1/profiles") return Response.json([]);
+      if (path === "/v1/documents") return Response.json({ id: "doc" });
+      if (path === "/v1/render-jobs") {
+        submissions++;
+        return Response.json({ id: "job" });
+      }
+      if (path === "/v1/jobs/job")
+        return Response.json({ id: "job", state: "succeeded", pageCount: 1 });
+      if (++previews === 1) return new Response(null, { status: 503 });
+      return new Response(new Blob(["image"]));
+    }),
+  );
+  vi.stubGlobal("URL", {
+    createObjectURL: () => "blob:preview",
+    revokeObjectURL: vi.fn(),
+  });
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Retry page preview" }),
+  );
+  expect(
+    await screen.findByRole("img", { name: "Rendered page 1" }),
+  ).toBeTruthy();
+  expect(submissions).toBe(1);
+});

@@ -67,6 +67,7 @@ function PageImage({
   page: number;
 }) {
   const [url, setUrl] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
   const [error, setError] = useState(false);
   useEffect(() => {
     const work = new AbortController();
@@ -87,9 +88,22 @@ function PageImage({
       work.abort();
       if (current) URL.revokeObjectURL(current);
     };
-  }, [token, id, page]);
+  }, [token, id, page, retryCount]);
 
-  if (error) return <p role="alert">Page preview unavailable.</p>;
+  if (error) {
+    return (
+      <div className="preview-error">
+        <p role="alert">Page preview unavailable.</p>
+        <button
+          type="button"
+          className="quiet"
+          onClick={() => setRetryCount((count) => count + 1)}
+        >
+          Retry page preview
+        </button>
+      </div>
+    );
+  }
   return url ? (
     <img src={url} alt={`Rendered page ${page}`} />
   ) : (

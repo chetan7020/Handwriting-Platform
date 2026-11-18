@@ -463,3 +463,8 @@ input[type="checkbox"] {
   align-items: center;
   gap: 4px;
 }
+
+.preview-error {
+  padding: 16px;
+  text-align: center;
+}
