@@ -35,3 +35,5 @@ Synthetic fixture checks executed during this documentation handoff only validat
 [Private capture profile and browser checks](development/web-capture.md) extend the local M4/M5 evidence.
 
 [M6 request admission and privacy evidence](development/release-privacy.md) covers local HTTP and durable job limits.
+
+[M6 local backup and restore drill](development/local-recovery.md) verifies owner scope and recovery integrity for PostgreSQL and S3-compatible assets.
