@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 
+import pytest
+
 
 def cli(*args):
     return subprocess.run(
@@ -83,6 +85,77 @@ def filled_sheet(sheet, output, omit="", distorted=False, shadowed=False):
         )
         array = cv2.rotate(array, cv2.ROTATE_90_CLOCKWISE)
     Image.fromarray(array).save(output)
+
+
+@pytest.mark.parametrize("rotated_marker", [False, True])
+def test_phone_photo_with_locally_distorted_markers(tmp_path, rotated_marker):
+    import cv2
+    import numpy as np
+    from PIL import Image
+    from font_generator.template import MARKERS, MARKER_SIZE, PIXELS_PER_MM
+
+    root = tmp_path / "sheet"
+    assert cli("template", root).returncode == 0
+    source = tmp_path / "filled.png"
+    filled_sheet(root, source)
+    paper = cv2.imread(str(source))
+    size = MARKER_SIZE * PIXELS_PER_MM
+    for marker, scale in [(10, 0.82), (12, 1.18)]:
+        x, y = (n * PIXELS_PER_MM for n in MARKERS[marker])
+        pattern = paper[y : y + size, x : x + size].copy()
+        side = round(scale * size)
+        offset = (size - side) // 2
+        paper[y : y + size, x : x + size] = 255
+        paper[y + offset : y + offset + side, x + offset : x + offset + side] = (
+            cv2.resize(pattern, (side, side), interpolation=cv2.INTER_NEAREST)
+        )
+
+    if rotated_marker:
+        x, y = (n * PIXELS_PER_MM for n in MARKERS[11])
+        marker = paper[y : y + size, x : x + size]
+        marker[:] = cv2.rotate(marker, cv2.ROTATE_90_CLOCKWISE)
+
+    height, width = paper.shape[:2]
+    photo_width, photo_height = 1450, 2100
+    corners = np.float32([[0, 0], [width, 0], [width, height], [0, height]])
+    photographed = np.float32([[50, 150], [1350, 105], [1400, 1990], [35, 1950]])
+    transform = cv2.getPerspectiveTransform(corners, photographed)
+    yy, xx = np.indices((photo_height, photo_width))
+    texture = np.uint8(125 + 12 * ((xx // 60 + yy // 40) % 2))
+    photo = np.stack((texture, texture + 35, texture), axis=-1)
+    cv2.warpPerspective(
+        paper,
+        transform,
+        (photo_width, photo_height),
+        dst=photo,
+        borderMode=cv2.BORDER_TRANSPARENT,
+    )
+    shade = np.linspace(0.95, 0.65, photo_height)[:, None, None]
+    photo = np.uint8(photo * shade)
+    image = tmp_path / "phone.jpg"
+    Image.fromarray(cv2.cvtColor(photo, cv2.COLOR_BGR2RGB)).save(image, quality=82)
+
+    report = tmp_path / "capture.json"
+    result = cli("capture", image, report)
+    if rotated_marker:
+        assert result.returncode == 2
+        assert "Could not align" in result.stderr
+        assert not report.exists()
+        return
+
+    assert result.returncode == 0, result.stderr
+    document = json.loads(report.read_text())
+    assert document["coverage"] >= 74
+    assert (
+        next(cell for cell in document["cells"] if cell["character"] == "?")[
+            "confidence"
+        ]
+        == "clear"
+    )
+    font = tmp_path / "font.ttf"
+    result = cli("build", report, font, "--name", "Synthetic phone capture")
+    assert result.returncode == 0, result.stderr
+    assert font.read_bytes().startswith(b"\x00\x01\x00\x00")
 
 
 def test_capture_and_regenerate_only_selected_cells(tmp_path):

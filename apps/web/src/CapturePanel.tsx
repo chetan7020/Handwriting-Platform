@@ -8,7 +8,7 @@ const states: Record<Profile["state"], string> = {
   running: "Extracting samples and building the font…",
   ready: "Ready to use",
   needs_correction: "Correct the missing question mark before using this font.",
-  failed: "Capture failed. Check the image and try another capture.",
+  failed: "The capture could not be processed. Try uploading it again.",
 };
 
 async function pollProfile(
@@ -212,10 +212,11 @@ export function CapturePanel({ token, profiles, onProfile, onUse }: Props) {
           </label>
           {selected && (
             <div className="capture-report">
-              <p role="status">{states[selected.state]}</p>
-              {selected.error === "recapture_required" && (
-                <p>Use good light and keep all four markers visible.</p>
-              )}
+              <p role="status">
+                {selected.error === "recapture_required"
+                  ? "The photo could not be read or aligned. Use a PNG or JPEG with all four markers visible and the sheet lying flat."
+                  : states[selected.state]}
+              </p>
               {selected.report && (
                 <div className="coverage">
                   <p data-testid="capture-coverage">

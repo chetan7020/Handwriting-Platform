@@ -81,3 +81,23 @@ Markers must be visible, and severe glare, wrinkles, blur, very thick strokes
 or arbitrary freeform photos fall outside the validated capture conditions.
 The CLI bounds local inputs. Authorization, upload isolation and worker-level
 resource limits are required before accepting uploads through an API.
+
+## Phone-photo alignment
+
+Capture first fits the template against all 16 marker corners. If that fit
+fails, it can align from the centers of the four identified markers, provided
+they form a convex quadrilateral and every projected corner lands within
+1.5 mm of its expected position. This allows mild local distortion while
+rejecting an incorrectly oriented marker.
+
+The synthetic JPEG regression in `services/font-generator/tests/test_capture.py`
+includes perspective, a textured background, a shadow gradient and local marker
+distortion. Before the change, the CLI rejected it as an alignment error.
+After the change it extracted 76/76 clear samples and built a TrueType font.
+The rotated-marker variant was rejected. The locally rebuilt capture container
+also extracted 76/76 and built the font under the worker's isolation limits.
+
+Ruff passed. The test command above passed all 9 tests with the renderer,
+qpdf and Poppler on PATH. `npm run lint`, `npm run typecheck` and `npm test`
+passed with 36 JavaScript and TypeScript tests. The artifacts were synthetic
+and temporary. The original user capture still needs a local retry.
