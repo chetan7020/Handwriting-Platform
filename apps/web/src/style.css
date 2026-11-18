@@ -454,3 +454,12 @@ input[type="checkbox"] {
   background: #fbf1df;
   font-size: 0.77rem;
 }
+
+.paper-marks {
+  align-content: center;
+}
+.paper-marks label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}

@@ -1,5 +1,6 @@
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -109,4 +110,103 @@ it("keeps the workspace locked when the server rejects a token", async () => {
       }) as HTMLButtonElement
     ).disabled,
   ).toBe(true);
+});
+
+it("submits paper, guides, page numbers and the selected render seed", async () => {
+  const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/v1/profiles") return Response.json([]);
+    if (path === "/v1/documents") return Response.json({ id: "doc" });
+    if (path === "/v1/render-jobs") {
+      expect(JSON.parse(String(init?.body)).style).toMatchObject({
+        paperColor: "#fffdf7",
+        marginLine: true,
+        pageNumbers: true,
+        seed: 123,
+      });
+      return Response.json({ id: "job" });
+    }
+    return Response.json({ state: "failed" });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
+  fireEvent.change(screen.getByLabelText("Paper color"), {
+    target: { value: "#fffdf7" },
+  });
+  fireEvent.click(screen.getByLabelText("Margin guide"));
+  fireEvent.click(screen.getByLabelText("Page numbers"));
+  fireEvent.change(screen.getByLabelText("Variation seed"), {
+    target: { value: "123" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "The render did not complete",
+  );
+});
+
+it("keeps edits and newer imports when an older file read finishes late", async () => {
+  render(<App />);
+  const text = screen.getByLabelText("Note text") as HTMLTextAreaElement;
+  const control = screen.getByLabelText("Import UTF-8 text");
+  let finish: (bytes: ArrayBuffer) => void = () => {};
+  const slow = () =>
+    new Promise<ArrayBuffer>((resolve) => {
+      finish = resolve;
+    });
+  const upload = (name: string, arrayBuffer: () => Promise<ArrayBuffer>) =>
+    fireEvent.change(control, {
+      target: { files: [{ name, size: 12, arrayBuffer }] },
+    });
+  const bytes = (value: string) => new TextEncoder().encode(value).buffer;
+  upload("older.txt", slow);
+  fireEvent.change(text, { target: { value: "Typed right now" } });
+  await act(async () => finish(bytes("Old file")));
+  expect(text.value).toBe("Typed right now");
+
+  upload("another-old.txt", slow);
+  upload("latest.txt", async () => bytes("Latest file"));
+  await waitFor(() => expect(text.value).toBe("Latest file"));
+  await act(async () => finish(bytes("Stale again")));
+  expect(text.value).toBe("Latest file");
+});
+
+it("reuses the render request after losing the submission response", async () => {
+  const submissions: [string | null, string][] = [];
+  let documents = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === "/v1/profiles") return Response.json([]);
+      if (path === "/v1/documents")
+        return Response.json({ id: "doc-" + ++documents });
+      if (path === "/v1/render-jobs") {
+        submissions.push([
+          new Headers(init?.headers).get("idempotency-key"),
+          String(init?.body),
+        ]);
+        if (submissions.length === 1)
+          throw new TypeError("Connection interrupted");
+        return Response.json({ id: "job" });
+      }
+      return Response.json({ id: "job", state: "failed" });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Connection interrupted",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  await waitFor(() => expect(submissions).toHaveLength(2));
+  expect(submissions[1]).toEqual(submissions[0]);
+  expect(documents).toBe(1);
 });
