@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import note from "../../../fixtures/demo/sample-note.txt?raw";
 import {
   json,
@@ -150,6 +156,13 @@ export function App() {
   const activeJob = useRef<string | null>(null);
   const retry = useRef<{ key: string; documentId?: string } | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const nextCaret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (nextCaret.current === null || !editor.current) return;
+    editor.current.focus();
+    editor.current.setSelectionRange(nextCaret.current, nextCaret.current);
+    nextCaret.current = null;
+  }, [draft.text]);
   const draftIntent = useRef(0);
   const canRender = token && draft.title.trim() && draft.text.trim();
   const wordCount = draft.text.trim().split(/\s+/).filter(Boolean).length;
@@ -465,7 +478,8 @@ export function App() {
                 onClick={() => {
                   const at =
                     editor.current?.selectionStart ?? draft.text.length;
-                  if (draft.text.length + pageMarker.length <= maxText)
+                  if (draft.text.length + pageMarker.length <= maxText) {
+                    nextCaret.current = at + pageMarker.length;
                     edit({
                       ...draft,
                       text:
@@ -473,6 +487,7 @@ export function App() {
                         pageMarker +
                         draft.text.slice(at),
                     });
+                  }
                 }}
               >
                 Insert page break

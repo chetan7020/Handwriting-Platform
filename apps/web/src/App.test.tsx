@@ -248,3 +248,16 @@ it("retries a failed preview page without submitting another render", async () =
   ).toBeTruthy();
   expect(submissions).toBe(1);
 });
+
+it("returns the caret to the note after inserting a page break", () => {
+  render(<App />);
+  const text = screen.getByLabelText("Note text") as HTMLTextAreaElement;
+  fireEvent.change(text, { target: { value: "FirstSecond" } });
+  text.setSelectionRange(5, 5);
+  const button = screen.getByRole("button", { name: "Insert page break" });
+  button.focus();
+  fireEvent.click(button);
+  expect(text.value).toBe("First\n--- page break ---\nSecond");
+  expect(document.activeElement).toBe(text);
+  expect(text.selectionStart).toBe(text.value.indexOf("Second"));
+});
