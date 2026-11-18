@@ -248,3 +248,94 @@ it("retries a failed preview page without submitting another render", async () =
   ).toBeTruthy();
   expect(submissions).toBe(1);
 });
+
+it("returns the caret to the note after inserting a page break", () => {
+  render(<App />);
+  const text = screen.getByLabelText("Note text") as HTMLTextAreaElement;
+  fireEvent.change(text, { target: { value: "FirstSecond" } });
+  text.setSelectionRange(5, 5);
+  const button = screen.getByRole("button", { name: "Insert page break" });
+  button.focus();
+  fireEvent.click(button);
+  expect(text.value).toBe("First\n--- page break ---\nSecond");
+  expect(document.activeElement).toBe(text);
+  expect(text.selectionStart).toBe(text.value.indexOf("Second"));
+});
+
+it("provides keyboard shortcuts to the notebook and print preview regions", () => {
+  render(<App />);
+  for (const [link, region] of [
+    ["Skip to notebook", "Notebook"],
+    ["Skip to print preview", "Print preview"],
+  ]) {
+    const shortcut = screen.getByRole("link", { name: link });
+    fireEvent.click(shortcut);
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: region }),
+    );
+  }
+});
+
+it("resumes a capture already queued when the workspace was unlocked", async () => {
+  const pending = {
+    id: "resume",
+    name: "Resumable",
+    previousId: null,
+    state: "queued",
+    report: null,
+    error: null,
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (path: string) => {
+      if (path === "/v1/profiles") return Response.json([pending]);
+      if (path === "/v1/profiles/resume")
+        return Response.json({ ...pending, state: "ready" });
+      return new Response(null, { status: 404 });
+    }),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("option", { name: /Resumable/ });
+  fireEvent.change(screen.getByLabelText("Profile version"), {
+    target: { value: "resume" },
+  });
+  expect(
+    await screen.findByRole("button", { name: "Use this profile" }),
+  ).toBeTruthy();
+});
+
+it("jumps to a page directly while keeping the same render job", async () => {
+  const fetcher = vi.fn(async (path: string) => {
+    if (path === "/v1/profiles") return Response.json([]);
+    if (path === "/v1/documents") return Response.json({ id: "doc" });
+    if (path === "/v1/render-jobs") return Response.json({ id: "job" });
+    if (path === "/v1/jobs/job")
+      return Response.json({ id: "job", state: "succeeded", pageCount: 5 });
+    return new Response(new Blob(["image"]));
+  });
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("URL", {
+    createObjectURL: () => "blob:preview",
+    revokeObjectURL: vi.fn(),
+  });
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  fireEvent.change(await screen.findByLabelText("Preview page"), {
+    target: { value: "5" },
+  });
+  expect(
+    await screen.findByRole("img", { name: "Rendered page 5" }),
+  ).toBeTruthy();
+  expect(
+    fetcher.mock.calls.filter(([url]) => url === "/v1/render-jobs"),
+  ).toHaveLength(1);
+});

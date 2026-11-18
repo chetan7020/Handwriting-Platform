@@ -11,6 +11,25 @@ const states: Record<Profile["state"], string> = {
   failed: "Capture failed. Check the image and try another capture.",
 };
 
+async function pollProfile(
+  token: string,
+  id: string,
+  signal: AbortSignal,
+  update: (profile: Profile) => void,
+) {
+  for (let attempt = 0; attempt < 240; attempt++) {
+    if (signal.aborted) return;
+    const profile = await json<Profile>(token, `/profiles/${id}`, { signal });
+    if (signal.aborted) return;
+    update(profile);
+    if (terminal(profile)) return;
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+  }
+  throw new Error(
+    "The capture is still processing. Refresh profiles to check again.",
+  );
+}
+
 type Props = {
   token: string;
   profiles: Profile[];
@@ -40,6 +59,18 @@ export function CapturePanel({ token, profiles, onProfile, onUse }: Props) {
     };
   }, []);
 
+  const pending = selected !== undefined && !terminal(selected);
+  useEffect(() => {
+    if (working || !selectedId || !pending) return;
+    const controller = new AbortController();
+    void pollProfile(token, selectedId, controller.signal, onProfile).catch(
+      (reason) => {
+        if (!controller.signal.aborted) setError((reason as Error).message);
+      },
+    );
+    return () => controller.abort();
+  }, [token, selectedId, pending, working, onProfile]);
+
   async function submit(event: FormEvent, correction: boolean) {
     event.preventDefault();
     if (working || (correction && !selected)) return;
@@ -63,7 +94,7 @@ export function CapturePanel({ token, profiles, onProfile, onUse }: Props) {
       const headers: Record<string, string> = { "content-type": image.type };
       if (correction) headers["x-capture-characters"] = characters;
       else headers["x-profile-name"] = encodeURIComponent(name.trim());
-      let profile = await json<Profile>(token, route, {
+      const profile = await json<Profile>(token, route, {
         method: "POST",
         headers,
         body: image,
@@ -72,18 +103,9 @@ export function CapturePanel({ token, profiles, onProfile, onUse }: Props) {
       if (controller.signal.aborted) return;
       onProfile(profile);
       setSelectedId(profile.id);
-      for (let attempt = 0; !terminal(profile) && attempt < 240; attempt++) {
-        await new Promise((resolve) => window.setTimeout(resolve, 450));
-        profile = await json<Profile>(token, `/profiles/${profile.id}`, {
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        onProfile(profile);
-      }
       if (!terminal(profile))
-        throw new Error(
-          "The capture is still processing. Reload the profile list to check again.",
-        );
+        await pollProfile(token, profile.id, controller.signal, onProfile);
+      if (controller.signal.aborted) return;
       if (correction) {
         setCharacters("");
         setReplacement(undefined);

@@ -41,3 +41,19 @@ or HTTPS.
 Focused tests first reproduced incorrect unlock, missing print controls,
 out-of-order file imports, duplicate retry requests and missing checksum
 verification. All passed after implementation.
+
+## Navigation and recovery follow-up
+
+A failed page image can be retried against the current job without submitting
+another render. The preview selector can jump straight to any page. Narrow
+viewports use 44 px preview controls and allow the toolbar to wrap.
+
+The first keyboard links move focus to the notebook or preview. Inserting a
+page break returns focus to the editor with the caret after the marker.
+Selecting a queued or running profile resumes status updates after unlock
+or reload. This watches the existing capture job.
+
+The added component tests first failed on the missing retry, focus, resume,
+or navigation behavior and then passed after implementation. The browser smoke
+drives the keyboard shortcut, direct page selection and mobile target sizing in
+addition to the existing end-to-end workflow.
