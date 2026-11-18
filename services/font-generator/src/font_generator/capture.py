@@ -46,10 +46,13 @@ def decode(data):
                 )
             if getattr(image, "n_frames", 1) != 1:
                 raise ValueError("Use a single-frame PNG or JPEG.")
-            rgba = ImageOps.exif_transpose(image).convert("RGBA")
-            paper = Image.new("RGBA", rgba.size, "white")
-            paper.alpha_composite(rgba)
-            return np.asarray(paper.convert("L"))
+            oriented = ImageOps.exif_transpose(image)
+            if "A" in oriented.getbands() or "transparency" in oriented.info:
+                rgba = oriented.convert("RGBA")
+                paper = Image.new("RGBA", rgba.size, "white")
+                paper.alpha_composite(rgba)
+                oriented = paper
+            return np.asarray(oriented.convert("RGB"))
     except (
         UnidentifiedImageError,
         Image.DecompressionBombError,
@@ -59,7 +62,8 @@ def decode(data):
         raise ValueError(f"Could not decode PNG or JPEG. {RECAPTURE}") from error
 
 
-def align(gray):
+def align(rgb):
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     corners, ids, _ = cv2.aruco.ArucoDetector(dictionary()).detectMarkers(gray)
     if ids is None:
         raise ValueError(RECAPTURE)
@@ -97,15 +101,31 @@ def align(gray):
         # Keep the fallback within 1.5 mm of every expected marker corner.
         if not np.all(corner_error <= 1.5 * PIXELS_PER_MM):
             raise ValueError(f"Could not align the capture reliably. {RECAPTURE}")
-    return cv2.warpPerspective(gray, transform, SHEET, borderValue=255)
+    return cv2.warpPerspective(rgb, transform, SHEET, borderValue=(255, 255, 255))
 
 
-def extract_cell(gray, cell, source_hash):
+def blue_ink_mask(rgb, mask):
+    # Keep whole connected strokes so their less saturated edges survive.
+    red, green, blue = cv2.split(rgb)
+    blue_pixels = (cv2.subtract(blue, cv2.max(red, green)) >= 6) & (mask != 0)
+    if np.count_nonzero(blue_pixels) < 4:
+        return mask
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    votes = np.bincount(labels[blue_pixels], minlength=count)
+    blue_components = (votes >= 4) & (votes * 5 >= stats[:, cv2.CC_STAT_AREA])
+    if not np.any(blue_components):
+        return mask
+    return np.uint8(blue_components[labels]) * 255
+
+
+def extract_cell(rgb, cell, source_hash):
     x, y, right, bottom = (round(n * PIXELS_PER_MM) for n in cell["sampleMm"])
-    sample = gray[y:bottom, x:right]
+    color = rgb[y:bottom, x:right]
+    sample = cv2.cvtColor(color, cv2.COLOR_RGB2GRAY)
     background = cv2.morphologyEx(sample, cv2.MORPH_CLOSE, np.ones((25, 25), np.uint8))
     signal = cv2.subtract(background, sample)
     mask = np.uint8((signal >= 30) & (sample < 195)) * 255
+    mask = blue_ink_mask(color, mask)
     contours, _ = cv2.findContours(mask, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
     baseline = round(cell["baselineMm"] * PIXELS_PER_MM) - y
     paths = []
@@ -215,13 +235,13 @@ def capture(image, output, base=None, characters=None):
     saved = profile(base)["cells"] if base else None
     data = bounded_bytes(image, MAX_IMAGE_BYTES)
     cv2.setNumThreads(1)
-    gray = align(decode(data))
+    rgb = align(decode(data))
     source_hash = hashlib.sha256(data).hexdigest()
     cells = []
     corrections = []
     for cell in definition()["cells"]:
         if saved is None or cell["character"] in characters:
-            captured = extract_cell(gray, cell, source_hash)
+            captured = extract_cell(rgb, cell, source_hash)
             if saved is not None:
                 corrections.append(
                     {
