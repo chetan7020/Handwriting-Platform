@@ -180,7 +180,22 @@ os.execv(${JSON.stringify(renderer)}, [${JSON.stringify(renderer)}, *sys.argv[1:
     start(process.execPath, ["apps/worker/dist/main.js"], {
       env: { ...env, HANDWRITING_RENDERER: wrapped },
     });
+  const readyWithoutWorker = await request("GET", "/v1/readiness");
+  assert.equal(readyWithoutWorker.status, 503);
+  assert.equal(readyWithoutWorker.body.checks.worker, "unavailable");
+  const noToken = await fetch(api + "/v1/readiness");
+  assert.equal(noToken.status, 401);
   let worker = startWorker();
+  const readyWithWorker = await poll(
+    () => request("GET", "/v1/readiness"),
+    (result) => result.status === 200,
+  );
+  assert.deepEqual(readyWithWorker.body.checks, {
+    database: "ready",
+    storage: "ready",
+    worker: "ready",
+  });
+  console.log("PASS: private readiness reflects worker availability");
   const [code] = await once(
     start(process.execPath, ["scripts/verify-backend.mjs"]),
     "exit",

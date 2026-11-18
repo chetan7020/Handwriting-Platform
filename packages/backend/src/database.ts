@@ -159,6 +159,12 @@ export class Database {
     }
   }
 
+  async available() {
+    const probe = { text: "SELECT 1", query_timeout: 1500 };
+    await this.#pool.query(probe);
+    return true;
+  }
+
   async close() {
     await this.#pool.end();
   }

@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -12,6 +13,13 @@ export class ObjectStore {
     private readonly client: S3Client,
     readonly bucket: string,
   ) {}
+
+  async available() {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }), {
+      abortSignal: AbortSignal.timeout(1500),
+    });
+    return true;
+  }
 
   async write(
     key: string,
