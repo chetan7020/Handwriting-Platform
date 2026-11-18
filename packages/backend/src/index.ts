@@ -1,4 +1,10 @@
-export { artifactPrefix, profilePrefix, Database, sha256 } from "./database.js";
+export {
+  artifactPrefix,
+  profilePrefix,
+  Database,
+  QueueCapacityError,
+  sha256,
+} from "./database.js";
 export type {
   DocumentRecord,
   JobRecord,

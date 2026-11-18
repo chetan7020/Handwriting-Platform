@@ -33,3 +33,5 @@ Synthetic fixture checks executed during this documentation handoff only validat
 [M4 private render API, integration commands and status](development/backend-m4.md) cover the backend entries above.
 
 [Private capture profile and browser checks](development/web-capture.md) extend the local M4/M5 evidence.
+
+[M6 request admission and privacy evidence](development/release-privacy.md) covers local HTTP and durable job limits.

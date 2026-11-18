@@ -365,6 +365,10 @@ export async function startRendererWorker() {
       if (Date.now() >= nextCleanup) {
         nextCleanup = Date.now() + 60_000;
         if (captureEnabled()) {
+          for (const id of await db.expiredUploads()) {
+            await store.deleteAttempt(`profiles/${id}`);
+            await db.clearExpiredUpload(id);
+          }
           for (const { id, profile_id } of await db.expiredProfileAttempts())
             await discardCapture(db, store, profile_id, id);
         }
