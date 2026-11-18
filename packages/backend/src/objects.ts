@@ -61,6 +61,21 @@ export class ObjectStore {
     }
   }
 
+  async *keys() {
+    let token: string | undefined;
+    do {
+      const page = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          ContinuationToken: token,
+        }),
+        { abortSignal: AbortSignal.timeout(15_000) },
+      );
+      for (const item of page.Contents ?? []) if (item.Key) yield item.Key;
+      token = page.NextContinuationToken;
+    } while (token);
+  }
+
   async deleteAttempt(prefix: string) {
     let token: string | undefined;
     do {
