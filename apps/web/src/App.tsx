@@ -125,7 +125,9 @@ export function App() {
   const [zoom, setZoom] = useState(100);
   const current = useRef<AbortController | null>(null);
   const activeJob = useRef<string | null>(null);
+  const retry = useRef<{ key: string; documentId?: string } | null>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
+  const draftIntent = useRef(0);
   const canRender = token && draft.title.trim() && draft.text.trim();
   const wordCount = draft.text.trim().split(/\s+/).filter(Boolean).length;
 
@@ -143,6 +145,7 @@ export function App() {
     () => () => {
       current.current?.abort();
       authentication.current?.abort();
+      draftIntent.current++;
     },
     [],
   );
@@ -182,6 +185,11 @@ export function App() {
       }).catch(() => {});
       activeJob.current = null;
     }
+    retry.current = null;
+    clearPreview();
+  }
+
+  function clearPreview() {
     latest.current = null;
     setResult(null);
     setPage(1);
@@ -190,12 +198,14 @@ export function App() {
   }
 
   function edit(next: Draft) {
+    draftIntent.current++;
     resetRender();
     setDraft(next);
   }
 
   async function importText(file: File | undefined) {
     if (!file) return;
+    const intent = ++draftIntent.current;
     try {
       if (!/\.txt$/i.test(file.name) || file.size > 400_000)
         throw new Error("Choose a UTF-8 .txt file under 400 KB.");
@@ -206,8 +216,11 @@ export function App() {
         throw new Error(
           "The text exceeds the document limit or contains an invalid character.",
         );
-      edit({ title: file.name.replace(/\.txt$/i, "").slice(0, 120), text });
+      if (intent === draftIntent.current) {
+        edit({ title: file.name.replace(/\.txt$/i, "").slice(0, 120), text });
+      }
     } catch (reason) {
+      if (intent !== draftIntent.current) return;
       setError(
         reason instanceof TypeError
           ? "This file is not valid UTF-8. Your draft is unchanged."
@@ -218,23 +231,29 @@ export function App() {
 
   async function generate(event: FormEvent) {
     event.preventDefault();
-    if (!canRender) return;
-    resetRender();
+    if (!canRender || current.current) return;
+    clearPreview();
     const work = new AbortController();
     current.current = work;
     setStatus("Submitting render…");
     try {
-      const doc = await json<{ id: string }>(token, "/documents", {
-        ...payload({
-          title: draft.title,
-          document: { version: 1, blocks: blocks(draft.text) },
-        }),
-        signal: work.signal,
-      });
+      const attempt = retry.current ?? { key: crypto.randomUUID() };
+      retry.current = attempt;
+      if (!attempt.documentId) {
+        const doc = await json<{ id: string }>(token, "/documents", {
+          ...payload({
+            title: draft.title,
+            document: { version: 1, blocks: blocks(draft.text) },
+          }),
+          signal: work.signal,
+        });
+        if (work.signal.aborted) return;
+        attempt.documentId = doc.id;
+      }
       const started = await json<RenderJob>(token, "/render-jobs", {
         ...payload(
           {
-            documentId: doc.id,
+            documentId: attempt.documentId,
             ...(profileId && { profileId }),
             style: {
               version: 1,
@@ -250,7 +269,7 @@ export function App() {
               seed,
             },
           },
-          { "idempotency-key": crypto.randomUUID() },
+          { "idempotency-key": attempt.key },
         ),
         signal: work.signal,
       });
@@ -263,6 +282,7 @@ export function App() {
         if (work.signal.aborted) return;
         if (job.state === "succeeded" && job.pageCount) {
           activeJob.current = null;
+          retry.current = null;
           setResult({
             id: job.id,
             pages: job.pageCount,
@@ -273,10 +293,13 @@ export function App() {
           );
           return;
         }
-        if (job.state === "failed" || job.state === "cancelled")
+        if (job.state === "failed" || job.state === "cancelled") {
+          activeJob.current = null;
+          retry.current = null;
           throw new Error(
             "The render did not complete. Adjust the note or try again.",
           );
+        }
         setStatus(
           job.state === "queued"
             ? "Waiting for the renderer…"
@@ -334,12 +357,11 @@ export function App() {
           <button
             className="quiet"
             onClick={() => {
-              resetRender();
               setToken("");
               setProfiles([]);
               setProfileId("");
               setRemember(false);
-              setDraft(emptyDraft);
+              edit(emptyDraft);
             }}
           >
             Lock workspace
