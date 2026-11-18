@@ -2,13 +2,13 @@
 
 These files are test inputs and product seed data, not a running application or completed test suite. They contain no real handwriting or private notes.
 
-| File | Use |
-| --- | --- |
-| sample-note.txt | Original synthetic Inkwell note, UTF-8 and LF newlines |
-| default-style.v1.json | Explicit-unit style settings; reproducible seed 42 |
-| capture-template.v1.json | Historical 76-character grid and drawing-pad geometry |
-| layout-cases.v1.json | Starter edge cases and intended assertions |
-| manifest.json | Provenance, asset gaps and interpretation |
+| File                     | Use                                                    |
+| ------------------------ | ------------------------------------------------------ |
+| sample-note.txt          | Original synthetic Inkwell note, UTF-8 and LF newlines |
+| default-style.v1.json    | Explicit-unit style settings; reproducible seed 42     |
+| capture-template.v1.json | Historical 76-character grid and drawing-pad geometry  |
+| layout-cases.v1.json     | Starter edge cases and intended assertions             |
+| manifest.json            | Provenance, asset gaps and interpretation              |
 
 The prototype note was 1,531 characters before a terminal newline and produced three pages with Caveat and the prototype layout. Exact production pagination depends on real font metrics and shaping; measure it. For a guaranteed multi-page stress test, repeat the fixture within resource limits until at least three pages render, record repeats and canonical input, and verify the resulting PDF.
 

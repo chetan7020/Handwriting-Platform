@@ -4,18 +4,18 @@ Status: design only. Implement in M4 after renderer/font CLIs work. Prefer ordin
 
 ## Resources and operations
 
-| Operation | Contract |
-| --- | --- |
-| Create/update document | Versioned title/text or canonical blocks; persist owner and revision; reject unsupported encoding and oversized input |
-| Create handwriting profile | Name, supported character/template version, optional licensed base font; owner-scoped draft |
-| Upload capture asset | Authenticated, bounded image upload; verify signature, dimensions and actual decode; random object key |
-| Extract/generate font | Create idempotent job tied to profile revision; expose progress and correctable glyph diagnostics |
-| Submit corrections | Versioned glyph corrections/alternate samples; regenerate derived font as a new version |
-| Create render job | Document revision + ready profile/font version + style version + seed; validated canonical request |
-| Job status/cancel | queued, running, succeeded, failed, cancel-requested/cancelled; progress stage, safe error code and retryability |
-| Preview pages | Owner-authorized renderer-produced preview assets with dimensions/page count/revision |
-| Download PDF | Authorize owner for exact successful artifact; safe filename and application/pdf; short-lived access if signed URLs are used |
-| Delete resources | Explicit owner action, documented retention/derived-artifact cleanup; avoid unrequested destructive changes |
+| Operation                  | Contract                                                                                                                     |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Create/update document     | Versioned title/text or canonical blocks; persist owner and revision; reject unsupported encoding and oversized input        |
+| Create handwriting profile | Name, supported character/template version, optional licensed base font; owner-scoped draft                                  |
+| Upload capture asset       | Authenticated, bounded image upload; verify signature, dimensions and actual decode; random object key                       |
+| Extract/generate font      | Create idempotent job tied to profile revision; expose progress and correctable glyph diagnostics                            |
+| Submit corrections         | Versioned glyph corrections/alternate samples; regenerate derived font as a new version                                      |
+| Create render job          | Document revision + ready profile/font version + style version + seed; validated canonical request                           |
+| Job status/cancel          | queued, running, succeeded, failed, cancel-requested/cancelled; progress stage, safe error code and retryability             |
+| Preview pages              | Owner-authorized renderer-produced preview assets with dimensions/page count/revision                                        |
+| Download PDF               | Authorize owner for exact successful artifact; safe filename and application/pdf; short-lived access if signed URLs are used |
+| Delete resources           | Explicit owner action, documented retention/derived-artifact cleanup; avoid unrequested destructive changes                  |
 
 Suggested namespaces: /v1/documents, /v1/profiles, /v1/assets, /v1/jobs and /v1/render-jobs. Choose exact route names in the M4 feature spec. Historical /api/render and /api/pdf were prototype endpoints, not compatibility requirements.
 
@@ -24,6 +24,7 @@ Suggested namespaces: /v1/documents, /v1/profiles, /v1/assets, /v1/jobs and /v1/
 Reference document revision, profile/font asset hash, style schema version, effective style settings, seed, feature flags and renderer version. Resolve authorization and source assets before launching an isolated subprocess. Never accept an arbitrary user-controlled local path or executable. Return a job/artifact ID, not an internal filesystem path.
 
 The renderer CLI should accept a canonical input JSON and a controlled font path and produce:
+
 - PDF.
 - Canonical diagnostics: page dimensions, content boxes, glyph/cluster IDs and positions, advances, font/profile/renderer identity, seed and warnings.
 - Renderer-derived preview pages or a reproducible rasterization step.

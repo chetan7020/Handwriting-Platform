@@ -20,9 +20,7 @@
     {
       "id": "unsupported-codepoint",
       "text": "Hello 🌱",
-      "assertions": [
-        "visible unsupported-glyph warning or documented fallback"
-      ]
+      "assertions": ["visible unsupported-glyph warning or documented fallback"]
     },
     {
       "id": "long-word",
@@ -30,11 +28,7 @@
         "token": "longword",
         "repeat": 800
       },
-      "assertions": [
-        "bounded wrapping",
-        "no clipping",
-        "all input retained"
-      ]
+      "assertions": ["bounded wrapping", "no clipping", "all input retained"]
     },
     {
       "id": "three-pages",
@@ -52,9 +46,7 @@
     {
       "id": "crlf-and-tabs",
       "text": "First\r\n\r\n\tIndented\tword",
-      "assertions": [
-        "documented CRLF/tab normalization"
-      ]
+      "assertions": ["documented CRLF/tab normalization"]
     },
     {
       "id": "blank-input",

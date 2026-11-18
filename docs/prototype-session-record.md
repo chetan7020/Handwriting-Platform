@@ -7,6 +7,7 @@ This is a reconstruction of observed work in the ChatGPT prototype session on 17
 A cream/ivory writing workspace with a dark green Inkwell identity: navigation for Studio, My handwriting and Recent exports; note editor; central paginated preview; handwriting and paper inspectors. The note title supplied the PDF filename. Drafts, saved styles and the last eight export snapshots used IndexedDB.
 
 Starter styles:
+
 - Sunday notes: Caveat.
 - Everyday ink: Kalam.
 - The journal: Patrick Hand.
@@ -34,19 +35,19 @@ Prototype limits: 40,000 characters, up to 80 pages, two glyph variants, roughly
 
 ## Historical validation ledger
 
-| Check | Observed result | Limit |
-| --- | --- | --- |
-| Browser initial sample | Three pages previewed | Local development only |
-| Filled template extraction | 76/76 characters extracted | Synthetic, aligned template |
-| Style save/select/reuse | Succeeded in browser | IndexedDB only |
-| Ink setting and PDF download | Green-ink custom-style PDF downloaded | Other settings not fully checked |
-| PDF metadata/size | Three A4 pages; PDF 1.7; 190,158 bytes | pdfinfo is not a complete validity/security check |
-| PDF image review | First page rasterized at 1000 px and inspected | No approved golden/print review; custom strokes need closer review |
-| TypeScript | npx tsc --noEmit exited 0 after typing fixes | Historical, pruned inputs |
-| Temporary engine assertions | Passed for three demo fonts, metadata/page counts, determinism, zero variation, bounds, long words, warnings, Letter/dotted output, page breaks, validation | Not current repository tests; no preserved source revision |
-| Text-file upload | Attempt interrupted | Not verified |
-| Production build/deployment | Not completed | No live URL or saved Site version |
-| Mobile/a11y/security/storage isolation | Not executed | Required later |
+| Check                                  | Observed result                                                                                                                                             | Limit                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Browser initial sample                 | Three pages previewed                                                                                                                                       | Local development only                                             |
+| Filled template extraction             | 76/76 characters extracted                                                                                                                                  | Synthetic, aligned template                                        |
+| Style save/select/reuse                | Succeeded in browser                                                                                                                                        | IndexedDB only                                                     |
+| Ink setting and PDF download           | Green-ink custom-style PDF downloaded                                                                                                                       | Other settings not fully checked                                   |
+| PDF metadata/size                      | Three A4 pages; PDF 1.7; 190,158 bytes                                                                                                                      | pdfinfo is not a complete validity/security check                  |
+| PDF image review                       | First page rasterized at 1000 px and inspected                                                                                                              | No approved golden/print review; custom strokes need closer review |
+| TypeScript                             | npx tsc --noEmit exited 0 after typing fixes                                                                                                                | Historical, pruned inputs                                          |
+| Temporary engine assertions            | Passed for three demo fonts, metadata/page counts, determinism, zero variation, bounds, long words, warnings, Letter/dotted output, page breaks, validation | Not current repository tests; no preserved source revision         |
+| Text-file upload                       | Attempt interrupted                                                                                                                                         | Not verified                                                       |
+| Production build/deployment            | Not completed                                                                                                                                               | No live URL or saved Site version                                  |
+| Mobile/a11y/security/storage isolation | Not executed                                                                                                                                                | Required later                                                     |
 
 Historical test invocation bundled tests/document.test.ts using esbuild, then ran node .sites-runtime/document.test.mjs. It was a one-off test harness. Do not add a fake package test script that reports these results without implementing and executing the new suite.
 

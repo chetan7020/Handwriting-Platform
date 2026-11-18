@@ -12,22 +12,22 @@ Status: implementation specification. Prototype observations inform defaults; pr
 
 ## Settings
 
-| Key | Default | Prototype range / accepted values | Unit / behavior |
-| --- | --- | --- | --- |
-| fontSize | 20 | 12–30 | pt; physical size, not CSS px |
-| lineHeight | 1.75 | 1.25–2.3 | multiplier; baseline step = fontSize × multiplier |
-| letterSpacing | 0 | -0.4–2 | pt; shaping-aware tracking with collision checks |
-| wordSpacing | 1 | 0–6 | additional pt |
-| margin | 60 | 36–90 | pt on each side; final schema may expose four sides |
-| variation | 0.35 | 0–1 | bounded strength; zero disables stochastic changes |
-| slant | 0 | -12–12 | degrees; prototype used rotation; distinguish rotation from real glyph slant |
-| seed | 42 | nonnegative bounded integer | deterministic PRNG input |
-| ink | #243c61 | validated 6-digit hex | include #282c2f, #17574f, #853c43 presets |
-| paper | #fffdf7 | #fffdf7 or #ffffff | ivory/white |
-| pattern | ruled | plain / ruled; dotted extension | background lines must not obscure ink |
-| pageSize | A4 | A4; Letter extension | A4 595.276 × 841.89 pt; Letter 612 × 792 pt |
-| pageNumbers | true | boolean | outside printable content region |
-| marginLine | false | boolean | optional left guide |
+| Key           | Default | Prototype range / accepted values | Unit / behavior                                                              |
+| ------------- | ------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| fontSize      | 20      | 12–30                             | pt; physical size, not CSS px                                                |
+| lineHeight    | 1.75    | 1.25–2.3                          | multiplier; baseline step = fontSize × multiplier                            |
+| letterSpacing | 0       | -0.4–2                            | pt; shaping-aware tracking with collision checks                             |
+| wordSpacing   | 1       | 0–6                               | additional pt                                                                |
+| margin        | 60      | 36–90                             | pt on each side; final schema may expose four sides                          |
+| variation     | 0.35    | 0–1                               | bounded strength; zero disables stochastic changes                           |
+| slant         | 0       | -12–12                            | degrees; prototype used rotation; distinguish rotation from real glyph slant |
+| seed          | 42      | nonnegative bounded integer       | deterministic PRNG input                                                     |
+| ink           | #243c61 | validated 6-digit hex             | include #282c2f, #17574f, #853c43 presets                                    |
+| paper         | #fffdf7 | #fffdf7 or #ffffff                | ivory/white                                                                  |
+| pattern       | ruled   | plain / ruled; dotted extension   | background lines must not obscure ink                                        |
+| pageSize      | A4      | A4; Letter extension              | A4 595.276 × 841.89 pt; Letter 612 × 792 pt                                  |
+| pageNumbers   | true    | boolean                           | outside printable content region                                             |
+| marginLine    | false   | boolean                           | optional left guide                                                          |
 
 Schema version 1 lives in fixtures/demo/default-style.v1.json. Canonicalize defaults, color casing, text line endings, feature flags and font/profile versions before hashing. Cache identity includes renderer version and exact font hash. Never use PDF bytes as the sole determinism check.
 
