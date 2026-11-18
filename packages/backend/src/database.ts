@@ -27,6 +27,7 @@ export type Artifacts = {
   rendererVersion: string;
   styleSha256: string;
   documentRevision: string;
+  missingGlyphs?: string[];
 };
 export type JobRecord = {
   id: string;

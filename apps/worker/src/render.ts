@@ -37,6 +37,7 @@ const pngHeader = Buffer.from("89504e470d0a1a0a", "hex");
 const diagnosticsSchema = z.object({
   renderer: z.string().regex(/^renderer\/\d+\.\d+\.\d+$/),
   font_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  warnings: z.array(z.object({ character: z.string().max(2) })).max(100_000),
   style_sha256: z.string().regex(/^[0-9a-f]{64}$/),
 });
 
@@ -219,6 +220,7 @@ async function render(
     fontSha256: layout.data.font_sha256,
     rendererVersion: layout.data.renderer,
     styleSha256: layout.data.style_sha256,
+    missingGlyphs: layout.data.warnings.map(({ character }) => character),
   };
 }
 

@@ -1,0 +1,75 @@
+export type Profile = {
+  id: string;
+  name: string;
+  state: "queued" | "running" | "ready" | "failed" | "needs_correction";
+  previousId: string | null;
+  error: string | null;
+  report: {
+    coverage: number;
+    total: number;
+    cells: {
+      character: string;
+      confidence: "clear" | "review" | "missing";
+      warnings: string[];
+    }[];
+    corrections: { character: string; applied: boolean; warnings: string[] }[];
+  } | null;
+};
+
+const messages: Record<string, string> = {
+  unauthorized:
+    "The access token was rejected. Check the token and unlock again.",
+  too_large: "This file exceeds the upload limit.",
+  invalid_capture: "Choose a valid PNG or JPEG capture.",
+  recapture_required:
+    "Capture the full sheet again with all four markers visible.",
+  profile_not_ready: "This profile is still processing or needs a correction.",
+};
+
+export async function request(
+  token: string,
+  route: string,
+  init: RequestInit = {},
+) {
+  const headers = new Headers(init.headers);
+  headers.set("authorization", `Bearer ${token}`);
+  const response = await fetch("/v1" + route, { ...init, headers });
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { code?: string };
+    throw new Error(
+      messages[body.code ?? ""] ??
+        "The local workspace could not complete the request. Try again.",
+    );
+  }
+  return response;
+}
+
+export async function json<T>(
+  token: string,
+  route: string,
+  init?: RequestInit,
+): Promise<T> {
+  return (await request(token, route, init)).json() as Promise<T>;
+}
+
+export function payload(
+  value: unknown,
+  extra: Record<string, string> = {},
+): RequestInit {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json", ...extra },
+    body: JSON.stringify(value),
+  };
+}
+
+export function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

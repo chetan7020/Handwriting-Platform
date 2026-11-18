@@ -1,12 +1,88 @@
-import { render, screen } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
-describe("M0 web", () => {
-  it("explains the bootstrap state without promising PDF export", () => {
-    render(<App />);
-    expect(
-      screen.getByRole("heading", { name: "Handwriting Platform" }),
-    ).toBeTruthy();
-    expect(screen.getByText(/PDF generation is coming in M1/)).toBeTruthy();
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+it("loads synthetic text and leaves the draft intact when a text file is invalid", async () => {
+  render(<App />);
+  const text = screen.getByLabelText("Note text") as HTMLTextAreaElement;
+  expect(text.value).toContain("The art of noticing");
+  fireEvent.change(text, { target: { value: "Keep my draft" } });
+  const file = {
+    name: "invalid.txt",
+    size: 2,
+    arrayBuffer: async () => Uint8Array.of(0xc0, 0xaf).buffer,
+  };
+  fireEvent.change(screen.getByLabelText("Import UTF-8 text"), {
+    target: { files: [file] },
   });
+  expect((await screen.findByRole("alert")).textContent).toContain("UTF-8");
+  expect(text.value).toBe("Keep my draft");
+});
+
+it("opens the latest preview and invalidates it when the document changes", async () => {
+  const fetcher = vi.fn(async (path: string) => {
+    if (path === "/v1/profiles") return Response.json([]);
+    if (path === "/v1/documents") return Response.json({ id: "doc" });
+    if (path === "/v1/render-jobs") return Response.json({ id: "job" });
+    if (path === "/v1/jobs/job")
+      return Response.json({ id: "job", state: "succeeded", pageCount: 2 });
+    if (path.startsWith("/v1/jobs/job/preview/"))
+      return new Response(new Blob(["image"]));
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  vi.stubGlobal("URL", {
+    createObjectURL: () => "blob:preview",
+    revokeObjectURL: vi.fn(),
+  });
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "test-token".repeat(5) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  expect(
+    await screen.findByRole("img", { name: "Rendered page 1" }),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(
+    await screen.findByRole("img", { name: "Rendered page 2" }),
+  ).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Note text"), {
+    target: { value: "A new revision" },
+  });
+  await waitFor(() => expect(screen.queryByRole("img")).toBeNull());
+  expect(
+    (screen.getByRole("button", { name: "Download PDF" }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+});
+
+it("offers an authenticated capture template and labelled capture inputs", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json([])),
+  );
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "test-token".repeat(5) },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  expect(
+    await screen.findByRole("button", { name: "Download A4 template" }),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Profile name")).toBeTruthy();
+  expect(screen.getByLabelText("Capture image", { exact: true })).toBeTruthy();
 });
