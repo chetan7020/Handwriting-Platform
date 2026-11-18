@@ -23,6 +23,7 @@ export const styleSchema = z
     letterSpacingPt: z.number().min(0).max(2).default(0),
     wordSpacingPt: z.number().min(0).max(6).default(0),
     paragraphSpacingPt: z.number().min(0).max(24).default(0),
+    stylisticAlternates: z.boolean().default(false),
     variation: z.number().min(0).max(1).default(0),
     seed: z.number().int().min(0).max(4_294_967_295).default(0),
   })
