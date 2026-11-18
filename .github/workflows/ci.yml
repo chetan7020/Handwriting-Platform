@@ -1,5 +1,13 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      verify_fixtures:
+        description: Run structural PDF and generated-font fixture checks
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -18,14 +26,18 @@ jobs:
       - run: rustup show
       - run: rustup component add rustfmt clippy
       - run: npm ci --no-audit --no-fund
-      - run: npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
-      - run: cargo fmt --manifest-path engine/renderer/Cargo.toml --check && cargo clippy --manifest-path engine/renderer/Cargo.toml --locked -- -D warnings && cargo test --manifest-path engine/renderer/Cargo.toml --locked
       - run: |
           python -m venv services/font-generator/.venv
           services/font-generator/.venv/bin/pip install -r services/font-generator/requirements-dev.txt
           services/font-generator/.venv/bin/pip install --no-build-isolation -e services/font-generator
-      - working-directory: services/font-generator
-        run: .venv/bin/ruff check . && .venv/bin/ruff format --check . && .venv/bin/pytest -q
+      - name: Core release checks
+        run: bash scripts/check-release.sh core
+      - name: Optional PDF and font fixtures
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_fixtures }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qpdf poppler-utils
+          bash scripts/check-release.sh fixtures artifacts/ci-fixtures
       - run: node scripts/init-local-env.mjs && docker compose up -d --wait --wait-timeout 120
       - name: Infrastructure and worker integration
         run: |
