@@ -110,3 +110,39 @@ it("keeps the workspace locked when the server rejects a token", async () => {
     ).disabled,
   ).toBe(true);
 });
+
+it("submits paper, guides, page numbers and the selected render seed", async () => {
+  const fetcher = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/v1/profiles") return Response.json([]);
+    if (path === "/v1/documents") return Response.json({ id: "doc" });
+    if (path === "/v1/render-jobs") {
+      expect(JSON.parse(String(init?.body)).style).toMatchObject({
+        paperColor: "#fffdf7",
+        marginLine: true,
+        pageNumbers: true,
+        seed: 123,
+      });
+      return Response.json({ id: "job" });
+    }
+    return Response.json({ state: "failed" });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Local access token"), {
+    target: { value: "token" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Unlock workspace" }));
+  await screen.findByRole("button", { name: "Lock workspace" });
+  fireEvent.change(screen.getByLabelText("Paper color"), {
+    target: { value: "#fffdf7" },
+  });
+  fireEvent.click(screen.getByLabelText("Margin guide"));
+  fireEvent.click(screen.getByLabelText("Page numbers"));
+  fireEvent.change(screen.getByLabelText("Variation seed"), {
+    target: { value: "123" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Generate preview" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "The render did not complete",
+  );
+});

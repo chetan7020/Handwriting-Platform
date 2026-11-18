@@ -110,6 +110,10 @@ export function App() {
   const [margin, setMargin] = useState(20);
   const [spacing, setSpacing] = useState(1.5);
   const [variation, setVariation] = useState(0.35);
+  const [paperColor, setPaperColor] = useState("#ffffff");
+  const [marginLine, setMarginLine] = useState(false);
+  const [pageNumbers, setPageNumbers] = useState(false);
+  const [seed, setSeed] = useState(42);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [result, setResult] = useState<{
@@ -240,7 +244,10 @@ export function App() {
               marginMm: margin,
               lineHeight: spacing,
               variation,
-              seed: 42,
+              paperColor,
+              marginLine,
+              pageNumbers,
+              seed,
             },
           },
           { "idempotency-key": crypto.randomUUID() },
@@ -513,6 +520,57 @@ export function App() {
                   }}
                 />
               </label>
+              <label className="field">
+                Paper color
+                <select
+                  value={paperColor}
+                  onChange={(event) => {
+                    resetRender();
+                    setPaperColor(event.target.value);
+                  }}
+                >
+                  <option value="#ffffff">White</option>
+                  <option value="#fffdf7">Ivory</option>
+                </select>
+              </label>
+              <label className="field">
+                Variation seed
+                <input
+                  type="number"
+                  min={0}
+                  max={4294967295}
+                  step={1}
+                  value={seed}
+                  onChange={(event) => {
+                    resetRender();
+                    setSeed(Number(event.target.value));
+                  }}
+                />
+              </label>
+              <div className="field paper-marks">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={marginLine}
+                    onChange={(event) => {
+                      resetRender();
+                      setMarginLine(event.target.checked);
+                    }}
+                  />{" "}
+                  Margin guide
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={pageNumbers}
+                    onChange={(event) => {
+                      resetRender();
+                      setPageNumbers(event.target.checked);
+                    }}
+                  />{" "}
+                  Page numbers
+                </label>
+              </div>
               <label className="field variation">
                 Natural variation{" "}
                 <input
