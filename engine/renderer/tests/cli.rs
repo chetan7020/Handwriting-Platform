@@ -18,5 +18,9 @@ fn unsupported_render_does_not_claim_success() {
         .output()
         .unwrap();
     assert!(!out.status.success());
-    assert!(String::from_utf8(out.stderr).unwrap().contains("M1"));
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("Usage: renderer")
+    );
 }

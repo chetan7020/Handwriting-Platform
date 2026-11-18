@@ -24,6 +24,10 @@ impl Run {
 
     fn render(&self, blocks: &[&str], style: Value) -> Value {
         let document = json!({"version":1,"blocks":blocks.iter().map(|text| json!({"type":"paragraph","text":text})).collect::<Vec<_>>()});
+        self.render_document(document, style)
+    }
+
+    fn render_document(&self, document: Value, style: Value) -> Value {
         fs::write(self.0.join("doc.json"), document.to_string()).unwrap();
         fs::write(self.0.join("style.json"), style.to_string()).unwrap();
         let font = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -128,4 +132,105 @@ fn empty_document_is_one_blank_page() {
     let layout = Run::new().render(&[], json!({"version":1}));
     assert_eq!(layout["pages"].as_array().unwrap().len(), 1);
     assert_eq!(layout["pages"][0]["lines"], json!([]));
+}
+
+#[test]
+fn explicit_breaks_and_whitespace_have_stable_page_order() {
+    let run = Run::new();
+    let render = |newline: &str| {
+        run.render_document(
+            json!({"version":1,"blocks":[
+                {"type":"page-break"},
+                {"type":"paragraph","text":format!("  Hi{newline}{newline}\tFine")},
+                {"type":"page-break"},
+                {"type":"page-break"},
+                {"type":"paragraph","text":"Last"},
+                {"type":"page-break"}
+            ]}),
+            json!({"version":1,"ruling":"ruled","marginLine":true,"pageNumbers":true}),
+        )
+    };
+    let layout = render("\r\n");
+    assert_eq!(layout, render("\n"));
+    let pages = layout["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 5);
+    assert_eq!(pages[0]["lines"], json!([]));
+    assert_eq!(pages[1]["lines"][0]["text"], "  Hi");
+    assert_eq!(pages[1]["lines"][1]["text"], "");
+    assert_eq!(pages[1]["lines"][2]["text"], "\tFine");
+    assert_eq!(pages[2]["lines"], json!([]));
+    assert_eq!(pages[3]["lines"][0]["text"], "Last");
+    assert_eq!(pages[4]["lines"], json!([]));
+    for (index, page) in pages.iter().enumerate() {
+        assert_eq!(page["paper"]["number"], index + 1);
+        assert!(!page["paper"]["rules"].as_array().unwrap().is_empty());
+        assert!(page["paper"]["guide_x"].as_f64().unwrap() < layout["margin"].as_f64().unwrap());
+    }
+}
+
+#[test]
+fn seeded_variation_keeps_ink_inside_line_slots_and_clusters_unchanged() {
+    let run = Run::new();
+    let text = format!("Office fits. Café!\nAgjp ffll\n{}", "W".repeat(120));
+    for (margin, size, line_height) in [(5, 6, 1.0), (20, 20, 1.75), (50, 72, 3.0)] {
+        let render = |seed, variation, spacing| {
+            run.render(&[&text], json!({
+            "version":1,"seed":seed,"variation":variation,"marginMm":margin,
+            "fontSizePt":size,"lineHeight":line_height,"letterSpacingPt":spacing,"wordSpacingPt":2
+        }))
+        };
+        let first = render(3, 1, 2);
+        let second = render(7, 1, 2);
+        let fixed = render(3, 0, 2);
+        assert_eq!(first, render(3, 1, 2));
+        assert_eq!(fixed["pages"], render(7, 0, 2)["pages"]);
+        assert_ne!(first["pages"], second["pages"]);
+        let geometry = |value: &Value| {
+            value["pages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|p| p["lines"].as_array().unwrap())
+                .map(|l| {
+                    (
+                        l["text"].clone(),
+                        l["glyphs"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|g| (g["id"].clone(), g["cluster"].clone(), g["advance"].clone()))
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(geometry(&first), geometry(&fixed));
+        assert!(
+            fixed["pages"][0]["lines"][0]["glyphs"][0]["advance"]
+                .as_f64()
+                .unwrap()
+                > render(3, 0, 0)["pages"][0]["lines"][0]["glyphs"][0]["advance"]
+                    .as_f64()
+                    .unwrap()
+        );
+        let margin = first["margin"].as_f64().unwrap();
+        for page in first["pages"].as_array().unwrap() {
+            let mut previous_bottom = margin;
+            for line in page["lines"].as_array().unwrap() {
+                let mut bottom: f64 = previous_bottom;
+                for glyph in line["glyphs"].as_array().unwrap() {
+                    if let Some(bounds) = glyph["bounds"].as_array() {
+                        let b = |i: usize| bounds[i].as_f64().unwrap();
+                        assert!(b(0) >= margin - 0.001 && b(1) >= previous_bottom - 0.001);
+                        assert!(b(2) <= first["width"].as_f64().unwrap() - margin + 0.001);
+                        assert!(b(3) <= first["height"].as_f64().unwrap() - margin + 0.001);
+                        bottom = bottom.max(b(3));
+                    }
+                }
+                previous_bottom = bottom;
+                assert!(line["shift_x"].as_f64().unwrap().abs() <= 1.2 + 0.001);
+                assert!(line["shift_y"].as_f64().unwrap().abs() <= 1.4 + 0.001);
+            }
+        }
+    }
 }

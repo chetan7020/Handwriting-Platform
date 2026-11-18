@@ -9,6 +9,12 @@ it("provides explicit A4 physical units and deterministic defaults", () => {
     fontSizePt: 12,
     lineHeight: 1.5,
     inkColor: "#182536",
+    paperColor: "#ffffff",
+    marginLine: false,
+    pageNumbers: false,
+    letterSpacingPt: 0,
+    wordSpacingPt: 0,
+    paragraphSpacingPt: 0,
     variation: 0,
     seed: 0,
   });
@@ -25,4 +31,34 @@ it("rejects invalid units, bounds, color, seed and unknown fields", () => {
     { unit: "px" },
   ])
     expect(styleSchema.safeParse({ version: 1, ...patch }).success).toBe(false);
+});
+
+it("canonicalizes case and validates physical spacing and paper options", () => {
+  expect(
+    styleSchema.parse({
+      version: 1,
+      inkColor: "#ABCBCA",
+      paperColor: "#FFFDF7",
+      ruling: "ruled",
+      marginLine: true,
+      pageNumbers: true,
+      letterSpacingPt: 2,
+      wordSpacingPt: 6,
+      paragraphSpacingPt: 24,
+    }),
+  ).toMatchObject({
+    inkColor: "#abcbca",
+    paperColor: "#fffdf7",
+    letterSpacingPt: 2,
+  });
+  for (const patch of [
+    { letterSpacingPt: -0.1 },
+    { letterSpacingPt: 2.1 },
+    { wordSpacingPt: 6.1 },
+    { paragraphSpacingPt: 24.1 },
+    { paperColor: "#000000" },
+    { pageNumbers: "yes" },
+  ]) {
+    expect(styleSchema.safeParse({ version: 1, ...patch }).success).toBe(false);
+  }
 });
