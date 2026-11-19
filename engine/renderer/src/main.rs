@@ -161,13 +161,25 @@ fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     {
         return Err("expected a static TrueType outline font containing '?'".into());
     }
-    if style.page_numbers && ('0'..='9').any(|digit| glyph_face.glyph_index(digit).is_none()) {
-        return Err("page numbers require a font containing ASCII digits".into());
-    }
     if style.stylistic_alternates && !layout::supports_alternates(&glyph_face) {
         return Err("stylisticAlternates requires a Latin OpenType salt feature".into());
     }
     let font = Font::new(font_bytes.clone().into(), 0).ok_or("unsupported PDF font")?;
+    // Page numbers are decorations and can use Kalam when a capture lacks digits.
+    let footer_fallback = if style.page_numbers
+        && ('0'..='9').any(|digit| glyph_face.glyph_index(digit).is_none())
+    {
+        let bytes = include_bytes!("../../../fixtures/demo/fonts/Kalam-Regular.ttf");
+        let face = rustybuzz::Face::from_slice(bytes, 0).ok_or("invalid bundled footer font")?;
+        let font = Font::new(Arc::new(bytes.to_vec()).into(), 0)
+            .ok_or("unsupported bundled footer font")?;
+        Some((font, face))
+    } else {
+        None
+    };
+    let (footer_font, footer_face) = footer_fallback
+        .as_ref()
+        .map_or((&font, &glyph_face), |(font, face)| (font, face));
     let mut layout = paginate(&document, &style, &glyph_face)?;
     layout.document_sha256 = hash(&serde_json::to_vec(&document)?);
     layout.style_sha256 = hash(&serde_json::to_vec(&style)?);
@@ -177,7 +189,13 @@ fn render(paths: &[std::ffi::OsString]) -> Result<()> {
     for page in &layout.pages {
         let mut pdf_page = pdf.start_page_with(PageSettings::new(WIDTH, HEIGHT));
         let mut surface = pdf_page.surface();
-        paper::draw(&mut surface, &page.paper, &font, &glyph_face, layout.margin);
+        paper::draw(
+            &mut surface,
+            &page.paper,
+            footer_font,
+            footer_face,
+            layout.margin,
+        );
         surface.set_fill(Some(Fill {
             paint: ink.into(),
             ..Default::default()
